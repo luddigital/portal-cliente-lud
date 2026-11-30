@@ -942,6 +942,8 @@ export function PreviaPostModal({
   const [, startTransition] = useTransition();
   // Se já tem a prévia no cache (aberta antes ou buscada no hover), mostra na hora e atualiza por trás.
   const [preview, setPreview] = useState<Preview | null>(() => (cachePrevia.get(postId)?.dado as Preview) ?? null);
+  const previewRef = useRef<Preview | null>(preview);
+  previewRef.current = preview;
   // Página completa volta pra onde o popup foi aberto (projeto, aprovações…).
   const hrefCompleto = (() => {
     const q = new URLSearchParams();
@@ -974,6 +976,27 @@ export function PreviaPostModal({
       cancelado = true;
     };
   }, [postId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Concluiu uma tarefa pela aba Tarefas (ou em qualquer lugar): o status/etapa do topo muda na hora
+  // e, uns segundos depois, a prévia é relida do servidor pra trazer o resto (prazo novo, etc.).
+  useEffect(() => {
+    function onConcluida(e: Event) {
+      const id = String((e as CustomEvent<{ tarefaId?: string }>).detail?.tarefaId ?? '').replace(/-/g, '');
+      if (!id) return;
+      if (!previewRef.current?.tarefas.some((t) => t.tarefaId.replace(/-/g, '') === id)) return;
+      setPreview((p) =>
+        p ? { ...p, tarefas: p.tarefas.map((t) => (t.tarefaId.replace(/-/g, '') === id ? { ...t, aberta: false, finalizadaEm: new Date().toISOString() } : t)) } : p,
+      );
+      houveMutacao.current = true;
+      setTimeout(() => {
+        buscarPrevia(postId, true)
+          .then((j) => setPreview(j))
+          .catch(() => {});
+      }, 3500);
+    }
+    window.addEventListener('lud:tarefa-concluida', onConcluida);
+    return () => window.removeEventListener('lud:tarefa-concluida', onConcluida);
+  }, [postId]);
 
   // A tela de trás atualiza quando o popup fecha (não no meio do fluxo).
   useEffect(() => {
