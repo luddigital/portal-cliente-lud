@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { avisarConcluida } from '@/app/_ui/DesfazerConcluir';
 import type { TarefaDoPost } from '@/lib/notion';
 import { MiniCalendario } from '@/app/_components/MiniCalendario';
 import { statusPrazo } from '@/lib/prazoStatus';
@@ -532,12 +533,15 @@ export function TodasTarefasCard({
             : x,
         ),
       );
-      setAgora((a) => {
-        const n = { ...a };
-        if (desfazer) delete n[t.tarefaId];
-        else n[t.tarefaId] = t.status;
-        return n;
-      });
+      // Equipe: a concluída vai direto pra "Concluídas" e o Desfazer fica no aviso que aparece embaixo.
+      if (linkAdmin && !desfazer) avisarConcluida(t.tarefaId, t.titulo);
+      else
+        setAgora((a) => {
+          const n = { ...a };
+          if (desfazer) delete n[t.tarefaId];
+          else n[t.tarefaId] = t.status;
+          return n;
+        });
       // Status, prazo, "agora", card de alteração e histórico vêm do servidor.
       atualizarPagina();
     } catch (e: any) {
@@ -666,9 +670,9 @@ export function TodasTarefasCard({
             disabled={salvando === t.tarefaId}
             aria-label={`Concluir ${t.titulo}`}
             title="Concluir"
-            className={compacto ? 'group/ok inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#B9B9BE] bg-white text-[12px] font-extrabold text-transparent hover:border-[#2E5520] hover:text-[#2E5520] disabled:opacity-50' : 'inline-flex h-[30px] min-w-[112px] shrink-0 items-center justify-center gap-1 rounded-[10px] border border-[#2E7D4F] bg-white px-3 text-[12px] font-extrabold text-[#2E5520] hover:bg-[#F1F8EE] disabled:opacity-50'}
+            className={compacto ? 'inline-flex h-[26px] shrink-0 items-center justify-center gap-1 rounded-full bg-[#2E7D4F] px-3 text-[12px] font-extrabold text-white hover:bg-[#256A42] disabled:opacity-60' : 'inline-flex h-[30px] min-w-[112px] shrink-0 items-center justify-center gap-1 rounded-[10px] border border-[#2E7D4F] bg-white px-3 text-[12px] font-extrabold text-[#2E5520] hover:bg-[#F1F8EE] disabled:opacity-50'}
           >
-            {salvando === t.tarefaId ? '…' : compacto ? '✓' : '✓ Concluir'}
+            {salvando === t.tarefaId ? 'Salvando…' : '✓ Concluir'}
           </button>
         )}
         </div>
