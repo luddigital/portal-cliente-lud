@@ -1350,7 +1350,7 @@ export function PreviaPostModal({
                   ) : (
                     <>
                       <div className="relative overflow-hidden rounded-[18px] bg-[#111113]">
-                        <div className={`relative w-full ${tipo === 'video' ? 'aspect-[4/5] max-h-[560px]' : 'aspect-[4/5]'}`}>
+                        <div className={`relative w-full aspect-[4/5] ${tipo === 'video' ? 'max-h-[560px]' : 'lg:max-h-[58vh]'}`}>
                           {arquivoAtivo && tipo === 'imagem' && (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={`/api/drive/preview/${arquivoAtivo.id}`} alt={arquivoAtivo.name} className="absolute inset-0 h-full w-full object-contain" />
@@ -1399,19 +1399,8 @@ export function PreviaPostModal({
                           })}
                         </div>
                       )}
-                      {arquivoAtivo && (
-                        <div className="flex flex-wrap gap-2">
-                          <a href={arquivoAtivo.webViewLink} target="_blank" rel="noreferrer" className="rounded-[12px] border border-[#D6D6D9] bg-white px-4 py-2 text-[13px] font-extrabold hover:bg-[#F4F4F5]">
-                            Abrir no Drive
-                          </a>
-                          <a href={`/api/drive/preview/${arquivoAtivo.id}`} download={arquivoAtivo.name} className="rounded-[12px] border border-[#D6D6D9] bg-white px-4 py-2 text-[13px] font-extrabold hover:bg-[#F4F4F5]">
-                            Baixar arte
-                          </a>
-                        </div>
-                      )}
                     </>
                   )}
-                        <CampoLinkDrive postId={postId} temArte={!semArte} aoSalvar={() => { houveMutacao.current = true; carregar(); }} />
                         <section className="flex flex-col gap-2.5 rounded-[16px] border border-[#E9E9EB] p-4">
                           <div className="flex items-center gap-2.5 text-[14.5px] font-extrabold">
                             <span className="w-5 text-center">✍️</span>Legenda
@@ -1438,6 +1427,18 @@ export function PreviaPostModal({
                             <p className="text-[12.5px] text-[#636369]">Sem legenda definida.</p>
                           )}
                         </section>
+                        {/* Drive depois da legenda: a legenda aparece logo abaixo da arte */}
+                      {!semArte && arquivoAtivo && (
+                        <div className="flex flex-wrap gap-2">
+                          <a href={arquivoAtivo.webViewLink} target="_blank" rel="noreferrer" className="rounded-[12px] border border-[#D6D6D9] bg-white px-4 py-2 text-[13px] font-extrabold hover:bg-[#F4F4F5]">
+                            Abrir no Drive
+                          </a>
+                          <a href={`/api/drive/preview/${arquivoAtivo.id}`} download={arquivoAtivo.name} className="rounded-[12px] border border-[#D6D6D9] bg-white px-4 py-2 text-[13px] font-extrabold hover:bg-[#F4F4F5]">
+                            Baixar arte
+                          </a>
+                        </div>
+                      )}
+                        <CampoLinkDrive postId={postId} temArte={!semArte} aoSalvar={() => { houveMutacao.current = true; carregar(); }} />
                         {(linkIg || (handle && handle !== 'Projeto')) && (
                           <a
                             href={linkIg ?? `https://www.instagram.com/${(handle ?? '').replace(/^@/, '')}/`}
@@ -1529,7 +1530,7 @@ export function PreviaPostModal({
                       </div>
 
                       {/* Direita: arte e programação; na Aprovação | Arte, os comentários (a arte vai pro meio) */}
-                      <div className={`flex min-w-0 flex-col gap-3 lg:sticky lg:self-start ${pagina ? 'lg:top-[72px]' : 'lg:top-0'}`}>
+                      <div className={`flex min-w-0 flex-col gap-3 lg:sticky lg:self-start lg:overflow-y-auto lg:pb-4 ${pagina ? 'lg:top-[72px] lg:max-h-[calc(100vh-88px)]' : 'lg:top-0 lg:max-h-[calc(100vh-140px)]'}`}>
                         {aprovandoArte ? (
                           <>
                             <ComentariosLud postId={postId} notas={preview.notas ?? []} abaInicial="interna" />
