@@ -995,8 +995,19 @@ export function PreviaPostModal({
           .catch(() => {});
       }, 3500);
     }
+    // Pedido de alteração / copy nova neste post: relê a prévia (tarefas novas, etapa nova).
+    function onMudou(e: Event) {
+      const pid = String((e as CustomEvent<{ postId?: string }>).detail?.postId ?? '').replace(/-/g, '');
+      if (pid && pid !== postId.replace(/-/g, '')) return;
+      houveMutacao.current = true;
+      for (const ms of [1500, 6000]) setTimeout(() => buscarPrevia(postId, true).then((j) => setPreview(j)).catch(() => {}), ms);
+    }
     window.addEventListener('lud:tarefa-concluida', onConcluida);
-    return () => window.removeEventListener('lud:tarefa-concluida', onConcluida);
+    window.addEventListener('lud:dados-mudaram', onMudou);
+    return () => {
+      window.removeEventListener('lud:tarefa-concluida', onConcluida);
+      window.removeEventListener('lud:dados-mudaram', onMudou);
+    };
   }, [postId]);
 
   // A tela de trás atualiza quando o popup fecha (não no meio do fluxo).

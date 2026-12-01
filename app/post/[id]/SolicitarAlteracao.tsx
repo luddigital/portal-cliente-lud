@@ -4,6 +4,7 @@ import { useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ComentarioCliente } from './PostSidebarLud';
 import { AjustarCopyClaude } from './AjustarCopyClaude';
+import { avisarMudanca } from '@/app/_ui/DesfazerConcluir';
 
 type Tipo = 'arte' | 'copy';
 
@@ -95,6 +96,7 @@ export function SolicitarAlteracao({
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error ?? `Erro ${res.status}`);
       setFeito(j.criadas ?? []);
+      avisarMudanca(postId);
       startTransition(() => router.refresh());
     } catch (e: any) {
       setErro(e?.message ?? 'Não consegui pedir a alteração.');

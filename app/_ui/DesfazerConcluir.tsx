@@ -15,6 +15,12 @@ export function avisarConcluida(tarefaId: string, rotulo?: string | null) {
   window.dispatchEvent(new CustomEvent(EVENTO, { detail: { tarefaId, rotulo: rotulo ?? null } }));
 }
 
+/** Algo do post mudou (alteração pedida, copy nova): telas abertas e o popup releem os dados. */
+export function avisarMudanca(postId?: string | null) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('lud:dados-mudaram', { detail: { postId: postId ?? null } }));
+}
+
 type Aviso = { tarefaId: string; rotulo: string | null };
 
 /**

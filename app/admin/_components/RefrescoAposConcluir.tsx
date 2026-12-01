@@ -17,8 +17,11 @@ export function RefrescoAposConcluir() {
       timers = [6000, 20000].map((ms) => setTimeout(() => startTransition(() => router.refresh()), ms));
     }
     window.addEventListener('lud:tarefa-concluida', agendar);
+    // Pedido de alteração, copy refeita pelo Claude etc.: mesma releitura.
+    window.addEventListener('lud:dados-mudaram', agendar);
     return () => {
       window.removeEventListener('lud:tarefa-concluida', agendar);
+      window.removeEventListener('lud:dados-mudaram', agendar);
       timers.forEach(clearTimeout);
     };
   }, [router]);

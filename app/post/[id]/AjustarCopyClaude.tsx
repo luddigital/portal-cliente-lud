@@ -2,6 +2,7 @@
 
 import { useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { avisarMudanca } from '@/app/_ui/DesfazerConcluir';
 
 type Campo = 'legenda' | 'carrossel' | 'voice';
 type Resultado = { campo: Campo; antes: string; depois: string };
@@ -112,6 +113,7 @@ export function AjustarCopyClaude({
       if (!r.ok) throw new Error(j.error ?? `Erro ${r.status}`);
       setCriadas(j.criadas ?? []);
       setEtapa('feito');
+      avisarMudanca(postId);
       aoUsar?.();
       startTransition(() => router.refresh());
     } catch (e: any) {
