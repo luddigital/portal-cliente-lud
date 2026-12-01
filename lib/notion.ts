@@ -7008,11 +7008,3 @@ export function notionCru() {
   return notion;
 }
 
-/** Diagnóstico (temporário): o post ainda tem a aba/seção de briefing? */
-export async function temBriefingNoPost(postId: string): Promise<{ briefing: boolean; abas: string[] }> {
-  const nos = await nosDaPagina(postId);
-  const ehTitulo = (b: any) => /^heading_/.test(b.type);
-  const briefing = nos.some((n) => ehTitulo(n.block) && /ideia do post|briefing/i.test(rtTexto(n.block)));
-  const abas = nos.filter((n) => n.block.type === 'paragraph' && n.block.has_children).map((n) => rtTexto(n.block).slice(0, 30));
-  return { briefing, abas };
-}
