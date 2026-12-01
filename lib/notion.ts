@@ -3099,6 +3099,12 @@ function rtTexto(b: any): string {
   return rt.map((r: any) => r.plain_text).join('').trim();
 }
 
+/** Id do pai do bloco (aba, callout ou a própria página). */
+function paiDoBloco(b: any): string {
+  const p = b?.parent ?? {};
+  return String(p.block_id ?? p.page_id ?? '').replace(/-/g, '');
+}
+
 function pareceMarcadorLegenda(b: any): boolean {
   const t = rtTexto(b).toLowerCase().replace(/[:.\s]+$/, '').trim();
   if (!t) return false;
@@ -3704,8 +3710,12 @@ export async function atualizarLegendaDoPost(
     'to_do',
   ]);
   const legendaBlocks: any[] = [];
+  const paiDoMarcador = paiDoBloco(blocks[idxMarcador]);
   for (let i = idxMarcador + 1; i < blocks.length; i++) {
     const b = blocks[i];
+    // A lista é achatada: no Notion, cada ABA é um "paragraph" com filhos. Sem esta trava,
+    // a aba seguinte (ex.: "Briefing") entrava como legenda e era apagada inteira.
+    if (paiDoBloco(b) !== paiDoMarcador || b.has_children) break;
     if (!TIPOS_TEXTO.has(b.type as string)) break;
     if (pareceMarcadorLegenda(b)) break;
     legendaBlocks.push(b);
@@ -3776,8 +3786,11 @@ export async function atualizarIdeiaDoPost(
   ]);
   const conteudoBlocks: any[] = [];
   const headingId = blocks[idxHeading].id as string;
+  const paiDoHeading = paiDoBloco(blocks[idxHeading]);
   for (let i = idxHeading + 1; i < blocks.length; i++) {
     const b = blocks[i];
+    // Mesma trava da legenda: nunca sair do bloco pai (aba) nem pegar bloco com filhos.
+    if (paiDoBloco(b) !== paiDoHeading || b.has_children) break;
     if (ehHeading(b)) break;
     if (b.type === 'divider') break;
     if (b.type === 'callout') break;
