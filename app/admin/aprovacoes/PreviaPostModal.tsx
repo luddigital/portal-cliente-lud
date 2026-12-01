@@ -15,6 +15,7 @@ import { CaixaProgramacao, ReguaCompacta } from '@/app/post/[id]/NovoLud';
 import { horaCurta } from '@/app/post/[id]/horaCurta';
 import { avisarConcluida } from '@/app/_ui/DesfazerConcluir';
 import { emojiDoFormato } from '@/app/admin/esteira-copy/EsteiraNova';
+import { AjustarCopyClaude } from '@/app/post/[id]/AjustarCopyClaude';
 import { SolicitarAlteracao } from '@/app/post/[id]/SolicitarAlteracao';
 
 type Arquivo = {
@@ -1087,6 +1088,7 @@ export function PreviaPostModal({
           pedido={pedido ? { tarefaId: pedido.tarefaId, prazo: pedido.prazo } : null}
           comentarios={comentarios}
           responsaveis={{ arte: resp('Arte'), copy: resp('Briefing & Copy') }}
+          claude={{ handle: handle ?? '', titulo: preview.titulo, aoUsar: () => { houveMutacao.current = true; carregar(); } }}
         />
       </div>
     );
@@ -1405,9 +1407,22 @@ export function PreviaPostModal({
                           <div className="flex items-center gap-2.5 text-[14.5px] font-extrabold">
                             <span className="w-5 text-center">✍️</span>Legenda
                             {preview.legenda && (
-                              <button type="button" onClick={copiarLegenda} className="ml-auto text-[12.5px] font-extrabold hover:underline">
-                                {copiado ? 'Copiada' : 'Copiar'}
-                              </button>
+                              <span className="ml-auto flex items-center gap-3">
+                                <AjustarCopyClaude
+                                  postId={postId}
+                                  handle={handle ?? ''}
+                                  titulo={preview.titulo}
+                                  pedido={null}
+                                  alteracaoPostId={null}
+                                  campoInicial="legenda"
+                                  rotulo="✨ Ajustar com o Claude"
+                                  classe="whitespace-nowrap rounded-full border border-[#D6D6D9] bg-white px-2.5 py-1 text-[12px] font-extrabold hover:bg-[#F4F4F5]"
+                                  aoUsar={() => { houveMutacao.current = true; carregar(); }}
+                                />
+                                <button type="button" onClick={copiarLegenda} className="text-[12.5px] font-extrabold hover:underline">
+                                  {copiado ? 'Copiada' : 'Copiar'}
+                                </button>
+                              </span>
                             )}
                           </div>
                           {preview.legenda ? (

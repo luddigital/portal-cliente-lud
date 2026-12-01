@@ -441,6 +441,7 @@ export default async function PostDetalhePage({
       pedido={pedidoAlteracao ? { tarefaId: pedidoAlteracao.tarefaId, prazo: pedidoAlteracao.prazo } : null}
       comentarios={comentariosCliente}
       responsaveis={{ arte: responsavelDe('Arte'), copy: responsavelDe('Briefing & Copy') }}
+      claude={{ handle: post.projetoNome ? nomeCurtoDoProjeto(post.projetoNome) : '', titulo: post.titulo }}
     />
   ) : null;
 

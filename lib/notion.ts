@@ -4210,7 +4210,7 @@ export async function solicitarAlteracaoDoPost(params: {
   prazo: string;
   nota: string | null;
   alteracaoPostId: string | null;
-}): Promise<{ criadas: { titulo: string; pessoa: string | null }[] }> {
+}): Promise<{ criadas: { titulo: string; pessoa: string | null; id: string }[] }> {
   const { postId, tipos, prazo, nota, alteracaoPostId } = params;
   const tarefas: any[] = [];
   let cursor: string | undefined;
@@ -4243,7 +4243,7 @@ export async function solicitarAlteracaoDoPost(params: {
     ? tarefas.find((t) => t.id.replace(/-/g, '') === alteracaoPostId.replace(/-/g, '')) ?? null
     : null;
   const prazoIso = `${prazo}T17:00:00`;
-  const criadas: { titulo: string; pessoa: string | null }[] = [];
+  const criadas: { titulo: string; pessoa: string | null; id: string }[] = [];
 
   for (const tipo of tipos) {
     const base = BASE_DA_ALTERACAO[tipo];
@@ -4272,7 +4272,7 @@ export async function solicitarAlteracaoDoPost(params: {
       }),
     )) as any;
     await aplicarTemplateNovaTarefa(alteracao.id);
-    criadas.push({ titulo: `Alteração | ${base}`, pessoa: producao ? nomeDe(producao) : nomeDe(modelo) });
+    criadas.push({ titulo: `Alteração | ${base}`, pessoa: producao ? nomeDe(producao) : nomeDe(modelo), id: alteracao.id });
 
     // O que mudar fica escrito na própria tarefa de quem vai alterar.
     if (nota && nota.trim()) {
@@ -4313,6 +4313,7 @@ export async function solicitarAlteracaoDoPost(params: {
     criadas.push({
       titulo: `Aprovação | ${base}`,
       pessoa: aprovacaoAnterior ? nomeDe(aprovacaoAnterior) : nomeDe(modelo),
+      id: aprovacao.id,
     });
 
     if (aprovacaoAnterior && getProp(aprovacaoAnterior, env.notion.taskProps.status)?.status?.name !== 'Reprovado') {

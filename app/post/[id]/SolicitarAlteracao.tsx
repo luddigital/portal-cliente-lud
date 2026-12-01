@@ -3,6 +3,7 @@
 import { useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ComentarioCliente } from './PostSidebarLud';
+import { AjustarCopyClaude } from './AjustarCopyClaude';
 
 type Tipo = 'arte' | 'copy';
 
@@ -43,12 +44,15 @@ export function SolicitarAlteracao({
   pedido,
   comentarios,
   responsaveis,
+  claude,
 }: {
   postId: string;
   /** Tarefa "Alteração | Post" aberta, se houver. */
   pedido: { tarefaId: string; prazo: string | null } | null;
   comentarios: ComentarioCliente[];
   responsaveis: { arte: string | null; copy: string | null };
+  /** Liga o "✨ Aplicar com o Claude" (precisa do @ e do título pro contexto da copy). */
+  claude?: { handle: string; titulo: string; aoUsar?: () => void };
 }) {
   const router = useRouter();
   const [aberto, setAberto] = useState(!!pedido);
@@ -63,6 +67,13 @@ export function SolicitarAlteracao({
     .filter((c) => c.tipo === 'alteracao' || c.tipo === 'comentou')
     .sort((a, b) => b.quando.localeCompare(a.quando))
     .slice(0, 3);
+
+  // O pedido que vai pro Claude: os pedidos de alteração (ou, sem eles, os comentários), do mais antigo pro mais novo.
+  const pedidoTexto = (doCliente.some((c) => c.tipo === 'alteracao') ? doCliente.filter((c) => c.tipo === 'alteracao') : doCliente)
+    .map((c) => (c.trecho ?? '').trim())
+    .filter(Boolean)
+    .reverse()
+    .join('\n\n');
 
   function alternar(t: Tipo) {
     setTipos((ts) => (ts.includes(t) ? ts.filter((x) => x !== t) : [...ts, t]));
@@ -161,6 +172,19 @@ export function SolicitarAlteracao({
             <p className="text-[12.5px] text-t3">
               O comentário do cliente não veio pelo portal. Confere no histórico de comentários abaixo.
             </p>
+          )}
+          {claude && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <AjustarCopyClaude
+                postId={postId}
+                handle={claude.handle}
+                titulo={claude.titulo}
+                pedido={pedidoTexto || null}
+                alteracaoPostId={pedido.tarefaId}
+                aoUsar={claude.aoUsar}
+              />
+              <span className="text-[11.5px] text-t3">O Claude refaz a copy com o pedido. Arte continua aqui embaixo.</span>
+            </div>
           )}
         </div>
       )}
