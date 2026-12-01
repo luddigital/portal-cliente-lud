@@ -7,6 +7,7 @@ import { nomeCurtoDoProjeto, rotas } from '@/lib/rotas';
 import { Trilha } from '../../../../_components/Trilha';
 import { PreviaPostModal } from '../../../../aprovacoes/PreviaPostModal';
 import { BotaoLembreteWpp } from '../../../../aprovacoes/BotaoLembreteWpp';
+import { BotaoConcluirTarefa } from '../../../../entregas/[id]/EntregaSemanas';
 import { ModalMensagem, type ItemPendenciaUi } from '@/app/admin/projetos/[id]/PendenciasCliente';
 import { grupoDaTarefa, montarMensagemPendencias } from '@/lib/pendencias-cliente';
 import { montarMensagemRegua } from '@/lib/regua-mensagens';
@@ -450,6 +451,7 @@ export function EntregaProjetoNova({
     if (tipo === 'envio') return <BotaoEnviarSoEste onClick={() => setEnvio({ grupo: { ...grupo, itens: [i] }, separado: true })} />;
     if (comCliente)
       return (
+        <span className="inline-flex items-center gap-1.5">
         <ContornoVerde>
           <BotaoLembreteWpp
             tarefaId={i.tarefaId}
@@ -459,6 +461,8 @@ export function EntregaProjetoNova({
             aoEnviar={() => registrarMensagem([i.postId], 'avulso')}
           />
         </ContornoVerde>
+        <BotaoConcluirTarefa tarefaId={i.tarefaId} nome={i.titulo} rotulo="✓ Concluir" classe="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#2E7D4F] px-3 py-1 text-[12px] font-extrabold text-white hover:opacity-90 disabled:opacity-60" onFeito={() => {}} />
+        </span>
       );
     return null;
   }

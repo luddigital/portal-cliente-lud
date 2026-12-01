@@ -498,12 +498,22 @@ export function EntregaSemanas({
                             Enviar no grupo
                           </button>
                         ) : comOCliente(i) && i.postId ? (
-                          <BotaoLembreteWpp
-                            tarefaId={ENTREGA_DE_MATERIAIS ? i.tarefaId : i.aprovacaoTarefaId ?? i.tarefaId}
-                            clienteNome={g.nome}
-                            rotulo={ENTREGA_DE_MATERIAIS ? 'Cobrar materiais' : 'Lembrar no grupo'}
-                            compacto
-                          />
+                          <span className="inline-flex items-center gap-1.5">
+                            <BotaoLembreteWpp
+                              tarefaId={ENTREGA_DE_MATERIAIS ? i.tarefaId : i.aprovacaoTarefaId ?? i.tarefaId}
+                              clienteNome={g.nome}
+                              rotulo={ENTREGA_DE_MATERIAIS ? 'Cobrar materiais' : 'Lembrar no grupo'}
+                              compacto
+                            />
+                            {/* O cliente aprovou por fora (WhatsApp, reunião): conclui daqui mesmo. */}
+                            <BotaoConcluirTarefa
+                              tarefaId={i.aprovacaoTarefaId ?? i.tarefaId}
+                              nome={i.titulo}
+                              rotulo="✓ Concluir"
+                              classe="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#2E7D4F] px-3 py-1 text-[12px] font-extrabold text-white hover:opacity-90 disabled:opacity-60"
+                              onFeito={() => (setAviso('Tarefa concluída.'), startTransition(() => router.refresh()))}
+                            />
+                          </span>
                         ) : (
                           <BotaoConcluirTarefa
                             tarefaId={i.atualTarefaId ?? i.tarefaId}
@@ -973,7 +983,7 @@ export function EntregaSemanas({
 }
 
 /** Conclui no Notion a tarefa de quem está com o post agora (no lugar do antigo "Ver tarefa"). */
-function BotaoConcluirTarefa({ tarefaId, nome, classe, onFeito }: { tarefaId: string; nome: string; classe: string; onFeito: () => void }) {
+export function BotaoConcluirTarefa({ tarefaId, nome, classe, onFeito, rotulo }: { tarefaId: string; nome: string; classe: string; onFeito: () => void; rotulo?: string }) {
   const [estado, setEstado] = useState<'livre' | 'salvando' | 'feito' | 'erro'>('livre');
   async function concluir() {
     setEstado('salvando');
@@ -989,7 +999,7 @@ function BotaoConcluirTarefa({ tarefaId, nome, classe, onFeito }: { tarefaId: st
   }
   return (
     <button type="button" onClick={concluir} disabled={estado === 'salvando' || estado === 'feito'} className={classe} title={`Concluir "${nome}" no Notion`}>
-      {estado === 'salvando' ? 'Concluindo…' : estado === 'feito' ? '✓ Concluída' : estado === 'erro' ? 'Erro, tentar de novo' : 'Concluir tarefa'}
+      {estado === 'salvando' ? 'Concluindo…' : estado === 'feito' ? '✓ Concluída' : estado === 'erro' ? 'Erro, tentar de novo' : rotulo ?? 'Concluir tarefa'}
     </button>
   );
 }
