@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, startTransition } from 'react';
+import { useEffect, useMemo, useState, startTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { rotas } from '@/lib/rotas';
@@ -69,8 +69,25 @@ const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const BOTAO_CONCLUIR = 'inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#2E7D4F] bg-[#2E7D4F] px-3 py-[3px] text-[11.5px] font-bold text-white hover:bg-[#256A42]';
 const BOTAO = 'inline-flex w-[136px] items-center justify-center whitespace-nowrap rounded-full border border-[#D6D6D9] bg-white py-[5px] text-[12px] font-bold text-[#111113] hover:bg-[#F4F4F5]';
 
-export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: LinhaTarefa[]; hoje: string; pessoaInicial?: string }) {
+export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { tarefas: LinhaTarefa[]; hoje: string; pessoaInicial?: string }) {
   const router = useRouter();
+  // Concluídas nesta tela: a linha fica no lugar (riscada) até sair da página,
+  // pra lista não pular nem desmontar o grupo enquanto você vai dando os checks.
+  const [concluidasAqui, setConcluidasAqui] = useState<Record<string, LinhaTarefa>>({});
+  const tarefas = useMemo(
+    () => [...doServidor, ...Object.values(concluidasAqui).filter((c) => !doServidor.some((t) => t.id === c.id))],
+    [doServidor, concluidasAqui],
+  );
+  // Concluída por outro lugar desta tela (popup da prévia): também fica no lugar, riscada.
+  useEffect(() => {
+    const ouvir = (e: Event) => {
+      const id = String((e as CustomEvent<{ tarefaId?: string }>).detail?.tarefaId ?? '').replace(/-/g, '');
+      const t = doServidor.find((x) => x.id.replace(/-/g, '') === id);
+      if (t) setConcluidasAqui((c) => (c[t.id] ? c : { ...c, [t.id]: t }));
+    };
+    window.addEventListener('lud:tarefa-concluida', ouvir);
+    return () => window.removeEventListener('lud:tarefa-concluida', ouvir);
+  }, [doServidor]);
   const amanha = soma(hoje, 1);
   const fimSemana = soma(hoje, 7);
   const [feitas, setFeitas] = useState<Record<string, true>>({});
@@ -104,8 +121,11 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
   };
 
   const concluidaAgora = useConcluidaAgora();
+  // Riscada: concluindo agora, concluída há pouco, ou concluída aqui e já fora do Notion (desfazer traz de volta).
+  const feita = (t: LinhaTarefa) =>
+    !!feitas[t.id] || concluidaAgora(t.id) || (!!concluidasAqui[t.id] && !doServidor.some((x) => x.id === t.id));
   const visiveis = tarefas.filter(
-    (t) => !feitas[t.id] && !concluidaAgora(t.id) && (pessoa === 'todas' || (t.pessoa ?? 'Sem responsável') === pessoa) &&
+    (t) => (!feita(t) || !!concluidasAqui[t.id]) && (pessoa === 'todas' || (t.pessoa ?? 'Sem responsável') === pessoa) &&
       !(soProntas && t.antes) &&
       (!cliente || (t.projeto ?? 'Sem projeto') === cliente) &&
       (!etapaF || tipoDaTarefa(t.titulo) === etapaF),
@@ -155,14 +175,14 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
   // Opções dos menus (contam o que está nas abas, sem os outros filtros de menu).
   const contar = (f: (t: LinhaTarefa) => string) => {
     const m = new Map<string, number>();
-    for (const t of tarefas) if (!feitas[t.id] && abaDe(t)) m.set(f(t), (m.get(f(t)) ?? 0) + 1);
+    for (const t of tarefas) if (!feita(t) && abaDe(t)) m.set(f(t), (m.get(f(t)) ?? 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => ({ v, rot: v, n }));
   };
   const opClientes = contar((t) => t.projeto ?? 'Sem projeto');
   const opEtapas = contar((t) => tipoDaTarefa(t.titulo));
 
   // Atrasadas: passa todas as que dá pra fazer (sem cadeado) pra hoje de uma vez.
-  const atrasadasMovem = porAba.atr.filter((t) => !paraHoje[t.id]);
+  const atrasadasMovem = porAba.atr.filter((t) => !paraHoje[t.id] && !feita(t));
   async function passarTudoPraHoje() {
     setConfirmarHoje(false);
     const alvo = atrasadasMovem;
@@ -191,7 +211,7 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
   const pessoas = useMemo(() => {
     const m = new Map<string, { n: number; foto: string | null }>();
     for (const t of tarefas) {
-      if (feitas[t.id] || !abaDe(t)) continue;
+      if (feita(t) || !abaDe(t)) continue;
       const k = t.pessoa ?? 'Sem responsável';
       m.set(k, { n: (m.get(k)?.n ?? 0) + 1, foto: m.get(k)?.foto ?? t.pessoaAvatar });
     }
@@ -199,12 +219,19 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
   }, [tarefas, feitas, paraHoje]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function concluir(t: LinhaTarefa) {
+    if (feita(t)) return;
     setFeitas((f) => ({ ...f, [t.id]: true }));
+    setConcluidasAqui((c) => ({ ...c, [t.id]: t }));
     const r = await fetch(`/api/tarefas/${t.id}/concluir`, { method: 'POST' }).catch(() => null);
     if (r?.ok) avisarConcluida(t.id, t.titulo);
+    setFeitas((f) => {
+      const n = { ...f };
+      delete n[t.id];
+      return n;
+    });
     if (!r?.ok) {
-      setFeitas((f) => {
-        const n = { ...f };
+      setConcluidasAqui((c) => {
+        const n = { ...c };
         delete n[t.id];
         return n;
       });
@@ -367,7 +394,7 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
       {/* Abas */}
       <div className="flex flex-wrap gap-1 border-b border-[#EDEDEF]">
         {ABAS.map((a) => {
-          const n = porAba[a.id].length;
+          const n = porAba[a.id].filter((t) => !feita(t)).length;
           const sel = aba === a.id;
           return (
             <button
@@ -417,7 +444,7 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
                 <span className="text-[10px] text-[#8A8A90] transition-transform group-open:rotate-90">▶</span>
                 {nome === 'Outras' || nome === SEM.nada ? null : agrupar === 'pessoa' ? <Avatar nome={nome} foto={ls[0].pessoaAvatar} grande /> : agrupar === 'cliente' && ls[0].projeto ? <AvatarProjeto handle={ls[0].projeto} foto={ls[0].projetoFoto} /> : null}
                 <b className="text-[14.5px]">{nome}</b>
-                <span className="text-[12.5px] text-[#8A8A90]">{ls.length}</span>
+                <span className="text-[12.5px] text-[#8A8A90]">{ls.filter((t) => !feita(t)).length}</span>
               </summary>
               <div className="overflow-x-auto rounded-[12px] border border-[#EDEDEF] bg-white">
                 <table className="w-full min-w-[960px] table-fixed border-collapse">
@@ -459,6 +486,18 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
                   </thead>
                   <tbody>
                     {ls.filter((t) => !t.antes).map((t) => [
+                      feita(t) ? (
+                      <tr key={t.id} className="border-b border-[#F2F2F4] last:border-0 bg-[#FAFAFB]">
+                        <td className="py-2 pl-3">
+                          <span title="Concluída" className="flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[#2E7D4F] text-[11px] font-extrabold text-white">✓</span>
+                        </td>
+                        {colunas.map((c) => (
+                          <td key={c} className={`px-3 py-2.5 opacity-45 ${c === 'tarefa' ? 'line-through' : ''} ${c === 'acao' ? 'text-right' : ''}`}>
+                            {c === 'acao' ? <span className="text-[12px] font-bold text-[#2E7D4F]">Concluída</span> : celula(c, t)}
+                          </td>
+                        ))}
+                      </tr>
+                      ) : (
                       <tr key={t.id} className="border-b border-[#F2F2F4] last:border-0 hover:bg-[#FAFAFA]">
                         <td className="py-2 pl-3">
                           <button
@@ -476,7 +515,8 @@ export function TarefasNotion({ tarefas, hoje, pessoaInicial }: { tarefas: Linha
                             {celula(c, t)}
                           </td>
                         ))}
-                      </tr>,
+                      </tr>
+                      ),
                       tempoAberto[t.id] && t.tempo?.length ? (
                         <tr key={`${t.id}-tempo`} className="border-b border-[#F2F2F4] bg-[#FAFAFB]">
                           <td />
