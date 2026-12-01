@@ -128,9 +128,14 @@ async function Lista({ pessoa, projeto }: { pessoa?: string; projeto?: string })
     tempo: tempoDa(t),
     // Bloqueada: o post ainda está numa etapa anterior (quem segura e até quando).
     antes: (() => {
-      if (t.pronto || !t.postId) return null;
+      if (!t.postId) return null;
       const a = atualDoPost.get(t.postId);
-      return a && a.id !== t.id ? { titulo: a.titulo, pessoa: a.pessoa, avatar: a.pessoaAvatar ?? null, prazo: a.prazo } : null;
+      if (!a || a.id === t.id) return null;
+      // A fórmula "Pronto" do Notion erra na reaprovação: a nova "Aprovação | Arte" nasce
+      // na mesma Ordem da "Alteração | Arte" e já aparece pronta. No mesmo ciclo, vale a ordem.
+      const mesmoCiclo = !!a.ordem && a.ordem === t.ordem;
+      if (t.pronto && !mesmoCiclo) return null;
+      return { titulo: a.titulo, pessoa: a.pessoa, avatar: a.pessoaAvatar ?? null, prazo: a.prazo };
     })(),
     visto: (() => {
       if (!t.postId || !ehTarefaDoCliente(t.titulo) || !/aprova/i.test(t.titulo)) return null;
