@@ -71,8 +71,8 @@ const BOTAO = 'inline-flex w-[136px] items-center justify-center whitespace-nowr
 
 export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { tarefas: LinhaTarefa[]; hoje: string; pessoaInicial?: string }) {
   const router = useRouter();
-  // Concluídas nesta tela: a linha fica no lugar (riscada) até sair da página,
-  // pra lista não pular nem desmontar o grupo enquanto você vai dando os checks.
+  // Concluídas nesta tela: continuam contando pros grupos e pra ordem (a linha some,
+  // mas o grupo não desmonta nem vira "Outras" enquanto você vai dando os checks).
   const [concluidasAqui, setConcluidasAqui] = useState<Record<string, LinhaTarefa>>({});
   const tarefas = useMemo(
     () => [...doServidor, ...Object.values(concluidasAqui).filter((c) => !doServidor.some((t) => t.id === c.id))],
@@ -438,7 +438,7 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { ta
         <div className="rounded-[14px] border border-[#EDEDEF] bg-white px-5 py-10 text-center text-[13px] text-[#8A8A90]">Nada por aqui. 🎉</div>
       ) : (
         <div className="flex flex-col gap-6">
-          {grupos.map(([nome, ls]) => (
+          {grupos.filter(([, ls]) => ls.some((t) => !feita(t))).map(([nome, ls]) => (
             <details key={nome} open className="group">
               <summary className="mb-1.5 flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
                 <span className="text-[10px] text-[#8A8A90] transition-transform group-open:rotate-90">▶</span>
@@ -486,18 +486,8 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { ta
                   </thead>
                   <tbody>
                     {ls.filter((t) => !t.antes).map((t) => [
-                      feita(t) ? (
-                      <tr key={t.id} className="border-b border-[#F2F2F4] last:border-0 bg-[#FAFAFB]">
-                        <td className="py-2 pl-3">
-                          <span title="Concluída" className="flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[#2E7D4F] text-[11px] font-extrabold text-white">✓</span>
-                        </td>
-                        {colunas.map((c) => (
-                          <td key={c} className={`px-3 py-2.5 opacity-45 ${c === 'tarefa' ? 'line-through' : ''} ${c === 'acao' ? 'text-right' : ''}`}>
-                            {c === 'acao' ? <span className="text-[12px] font-bold text-[#2E7D4F]">Concluída</span> : celula(c, t)}
-                          </td>
-                        ))}
-                      </tr>
-                      ) : (
+                      // Concluída: sai da lista na hora; o grupo e a ordem das outras não mudam.
+                      feita(t) ? null : (
                       <tr key={t.id} className="border-b border-[#F2F2F4] last:border-0 hover:bg-[#FAFAFA]">
                         <td className="py-2 pl-3">
                           <button

@@ -1,7 +1,7 @@
 'use client';
 
 import { startTransition, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
 /**
  * Concluiu uma tarefa em qualquer lugar (lista, popup, página da tarefa): a tela de trás
@@ -10,7 +10,11 @@ import { useRouter } from 'next/navigation';
  */
 export function RefrescoAposConcluir() {
   const router = useRouter();
+  const pathname = usePathname();
+  // Na lista de Tarefas a própria tela tira a linha concluída; recarregar tudo bagunça a ordem.
+  const pular = pathname === '/admin/tarefas';
   useEffect(() => {
+    if (pular) return;
     let timers: ReturnType<typeof setTimeout>[] = [];
     function agendar() {
       timers.forEach(clearTimeout);
@@ -24,6 +28,6 @@ export function RefrescoAposConcluir() {
       window.removeEventListener('lud:dados-mudaram', agendar);
       timers.forEach(clearTimeout);
     };
-  }, [router]);
+  }, [router, pular]);
   return null;
 }
