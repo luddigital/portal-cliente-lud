@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, startTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { rotas } from '@/lib/rotas';
@@ -171,6 +171,43 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { ta
     if (!varios.length) return [[SEM.nada, soltas] as [string, LinhaTarefa[]]];
     return [...varios, ['Outras', soltas] as [string, LinhaTarefa[]]];
   }, [lista, ordem, agrupar, paraHoje, prazos, inverter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Posição fixa: quando a lista se atualiza sozinha (depois de concluir, ou o aquecimento),
+  // nada muda de lugar. Cada tarefa fica no grupo e na posição em que já estava; as novas entram
+  // no fim do grupo delas. Só recalcula tudo quando você muda a aba, a ordem ou o agrupar.
+  const memoria = useRef<{ assinatura: string; grupoDe: Map<string, string>; ordemGrupos: string[]; rank: Map<string, number> } | null>(null);
+  const gruposFixos = useMemo(() => {
+    const assinatura = `${aba}|${ordem}|${inverter}|${agrupar}`;
+    const mem = memoria.current;
+    let res: [string, LinhaTarefa[]][] = grupos;
+    if (mem && mem.assinatura === assinatura) {
+      const novoGrupoDe = new Map<string, string>();
+      for (const [g, ls] of grupos) for (const t of ls) novoGrupoDe.set(t.id, mem.grupoDe.get(t.id) ?? g);
+      const porGrupo = new Map<string, LinhaTarefa[]>();
+      for (const [, ls] of grupos) for (const t of ls) {
+        const g = novoGrupoDe.get(t.id)!;
+        porGrupo.set(g, [...(porGrupo.get(g) ?? []), t]);
+      }
+      const ordemG = [...mem.ordemGrupos.filter((g) => porGrupo.has(g)), ...grupos.map(([g]) => g).filter((g) => !mem.ordemGrupos.includes(g) && porGrupo.has(g))];
+      res = ordemG.map((g) => {
+        const ls = porGrupo.get(g)!;
+        const conhecidas = ls.filter((t) => mem.rank.has(t.id)).sort((x, y) => mem.rank.get(x.id)! - mem.rank.get(y.id)!);
+        const novas = ls.filter((t) => !mem.rank.has(t.id));
+        return [g, [...conhecidas, ...novas]] as [string, LinhaTarefa[]];
+      });
+    }
+    const grupoDe = new Map<string, string>();
+    const rank = new Map<string, number>();
+    let i = 0;
+    for (const [g, ls] of res) for (const t of ls) {
+      grupoDe.set(t.id, g);
+      rank.set(t.id, i++);
+    }
+    // Quem já tinha posição e saiu da lista agora (concluída, filtro) guarda a posição.
+    if (mem && mem.assinatura === assinatura) for (const [id, r] of mem.rank) if (!rank.has(id)) { rank.set(id, r); grupoDe.set(id, mem.grupoDe.get(id)!); }
+    memoria.current = { assinatura, grupoDe, ordemGrupos: res.map(([g]) => g), rank };
+    return res;
+  }, [grupos, aba, ordem, inverter, agrupar]);
 
   // Opções dos menus (contam o que está nas abas, sem os outros filtros de menu).
   const contar = (f: (t: LinhaTarefa) => string) => {
@@ -438,7 +475,7 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { ta
         <div className="rounded-[14px] border border-[#EDEDEF] bg-white px-5 py-10 text-center text-[13px] text-[#8A8A90]">Nada por aqui. 🎉</div>
       ) : (
         <div className="flex flex-col gap-6">
-          {grupos.filter(([, ls]) => ls.some((t) => !feita(t))).map(([nome, ls]) => (
+          {gruposFixos.filter(([, ls]) => ls.some((t) => !feita(t))).map(([nome, ls]) => (
             <details key={nome} open className="group">
               <summary className="mb-1.5 flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
                 <span className="text-[10px] text-[#8A8A90] transition-transform group-open:rotate-90">▶</span>
