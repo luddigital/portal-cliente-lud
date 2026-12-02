@@ -1174,8 +1174,11 @@ async function _getProjetoDetalheUncached(
     }
 
     return { id: projetoId, nome, status, clienteNome, gestor, config, tarefas };
-  } catch {
-    return null;
+  } catch (err: any) {
+    // Só "não existe" vira null (página "Não achei"). Erro passageiro do Notion (limite de
+    // chamadas, demora) sobe: assim não fica guardado 2 min como se o projeto tivesse sumido.
+    if (err?.code === 'object_not_found' || err?.status === 404) return null;
+    throw err;
   }
 }
 

@@ -40,7 +40,7 @@ export async function POST(req: Request) {
       foco: string[];
     } | null = null;
     if (projetoId) {
-      const det = await getProjetoDetalhe(projetoId);
+      const det = await getProjetoDetalhe(projetoId).catch(() => null);
       if (det) {
         projeto = {
           id: det.id,
