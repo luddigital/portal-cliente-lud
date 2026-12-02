@@ -39,7 +39,7 @@ export function CalendarioProjetoNovo({
   postsIniciais: PostCalendario[];
   hojeIso: string;
 }) {
-  const [visao, setVisao] = useState<Visao>('semana');
+  const [visao, setVisao] = useState<Visao>('mes');
   const [atual, setAtual] = useState({ ano, mes });
   const [semanaSeg, setSemanaSeg] = useState(() => somaDias(hojeIso, -dow(hojeIso)));
   const [porMes, setPorMes] = useState<Record<string, PostCalendario[]>>({ [chaveMes(ano, mes)]: postsIniciais });
@@ -136,22 +136,7 @@ export function CalendarioProjetoNovo({
           {carregando > 0 && <span className="text-[12px] text-[#8A8A90]">carregando…</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-[12px] bg-[#F4F4F5] p-1">
-            {([
-              ['semana', 'Semana'],
-              ['mes', 'Mês'],
-              ['lista', 'Lista'],
-            ] as const).map(([k, r]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setVisao(k)}
-                className={`rounded-[9px] px-3 py-1.5 text-[12.5px] font-bold ${visao === k ? 'bg-white text-[#111113] shadow-sm' : 'text-[#636369]'}`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
+          {/* Sempre a visão do mês (pedido da Luiza): sem Semana/Lista. */}
           <Link href={`/admin/projetos/${projetoId}/calendario-workspace`} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-extrabold hover:bg-[#F4F4F5]">
             + Criar calendário
           </Link>
@@ -184,7 +169,7 @@ export function CalendarioProjetoNovo({
 
         {visao === 'mes' && (
           <div className="overflow-x-auto min-h-fit">
-            <div className="grid min-w-[640px] grid-cols-7 gap-1.5">
+            <div className="grid min-w-[760px] grid-cols-7 gap-1.5">
               {DIAS.map((d) => (
                 <span key={d} className="px-1 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#636369]">{d}</span>
               ))}
@@ -196,12 +181,11 @@ export function CalendarioProjetoNovo({
                 const ehHoje = d === hojeIso;
                 const lista = doDia(d);
                 return (
-                  <div key={d} className={`flex min-h-[92px] min-w-0 flex-col gap-1 rounded-[10px] border p-1.5 ${ehHoje ? 'border-2 border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
+                  <div key={d} className={`flex min-h-[104px] min-w-0 flex-col gap-1 rounded-[10px] border p-1.5 ${ehHoje ? 'border-2 border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
                     <b className="text-[12px]">{i + 1}{ehHoje && ' · HOJE'}</b>
-                    {lista.slice(0, 3).map((p) => (
-                      <Chip key={p.id} p={p} curto />
+                    {lista.map((p) => (
+                      <Chip key={p.id} p={p} />
                     ))}
-                    {lista.length > 3 && <span className="text-[10.5px] font-bold text-[#636369]">+{lista.length - 3}</span>}
                   </div>
                 );
               })}
