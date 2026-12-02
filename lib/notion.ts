@@ -1184,7 +1184,7 @@ async function _getProjetoDetalheUncached(
 
 const _getProjetoDetalheCached = unstable_cache(
   medido('projeto', _getProjetoDetalheUncached),
-  ['get-projeto-detalhe-v6-entrega'],
+  ['get-projeto-detalhe-v7'],
   { revalidate: 120, tags: [TAG_TAREFAS, TAG_CLIENTES] }, // 2 min
 );
 
