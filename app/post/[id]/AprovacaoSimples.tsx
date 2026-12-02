@@ -99,19 +99,13 @@ export function AprovacaoSimples({
   // senão usa o que o próprio componente segura.
   const comentarioEfetivo = (comentarioExterno ?? comentario).trim();
   const temComentario = comentarioEfetivo !== '';
-  // Se respostas são obrigatórias e o cliente não escreveu nada, bloqueia
-  // Aprovar/Pedir alteração até ele responder.
-  const bloqueadoPorRespostas =
+  // Post com perguntas e cliente sem responder: só avisa. Antes travava Aprovar/Pedir alteração
+  // e a cliente via o botão inativo sem entender (Edi, pautas de jan/2027). Agora ela sempre consegue agir.
+  const faltamRespostas =
     respostasObrigatorias && !temComentario && !preparandoAlteracao;
+  const bloqueadoPorRespostas = false;
 
   async function aprovar() {
-    if (bloqueadoPorRespostas) {
-      setError(
-        mensagemBloqueio ??
-          'Responde as perguntas do bloco Informações antes de aprovar.',
-      );
-      return;
-    }
     setLoading(true);
     setError(null);
     setModo('aprovando');
@@ -254,7 +248,7 @@ export function AprovacaoSimples({
         </p>
       )}
 
-      {bloqueadoPorRespostas && !done && (
+      {faltamRespostas && !done && (
         <div
           className="flex items-start gap-2 rounded-lg border px-3 py-2 text-[12px]"
           style={{
@@ -265,9 +259,9 @@ export function AprovacaoSimples({
         >
           <span aria-hidden className="mt-0.5">📝</span>
           <div>
-            <b>Precisamos das suas respostas antes de continuar.</b>{' '}
+            <b>Tem perguntas pra você no bloco Informações.</b>{' '}
             {mensagemBloqueio ??
-              'Responde as perguntas do bloco Informações — assim a equipe consegue seguir com o que você quer.'}
+              'Se puder, responda antes de aprovar. Assim a equipe segue com o que você quer.'}
           </div>
         </div>
       )}

@@ -219,7 +219,7 @@ export function EtapaPautaCards({
           comentarioExterno={respostaInfo}
           semCardWrapper
           respostasObrigatorias={temPerguntas}
-          mensagemBloqueio="Suba lá pro bloco 📣 Informações e responde as perguntas — depois volta aqui pra aprovar."
+          mensagemBloqueio="Se puder, responda no bloco 📣 Informações antes de aprovar."
         />
       </div>
     </div>
