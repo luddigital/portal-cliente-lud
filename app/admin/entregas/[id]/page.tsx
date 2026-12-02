@@ -39,8 +39,13 @@ export default async function EntregaPage({
   searchParams,
 }: {
   params: { id: string };
-  searchParams: { cliente?: string; aba?: string };
+  searchParams: { cliente?: string; aba?: string; projeto?: string; mes?: string };
 }) {
+  // ?projeto=<id>&mes=AAAA-MM (vem da trilha da aba Entregas do projeto): mesma página, já filtrada no cliente e no calendário.
+  const filtro: Filtro | null =
+    typeof searchParams.projeto === 'string' && searchParams.projeto
+      ? { projetoId: searchParams.projeto, mes: typeof searchParams.mes === 'string' && /^\d{4}-\d{2}$/.test(searchParams.mes) ? searchParams.mes : null }
+      : null;
   // "Aprovações" saiu: cada reaprovação está na página própria (Aprovação | Post, | Arte…).
   if (ehEntregaAprovacoes(params.id)) redirect(rotas.entrega('2b5d04d23b4a804d9176c7a743f336d1'));
   // Link antigo com ?cliente= → a entrega daquele projeto.
@@ -56,10 +61,10 @@ export default async function EntregaPage({
     return (
       <Pagina>
         <Suspense fallback={<div className="h-[92px] animate-pulse rounded-[14px] bg-[#F0F0F1]" />}>
-          <Topo id={params.id} />
+          <Topo id={params.id} filtro={filtro} />
         </Suspense>
         <Suspense fallback={<div className="h-[520px] animate-pulse rounded-[20px] bg-[#F0F0F1]" />}>
-          <Semanas id={MATERIAIS} juntarCom={APROVACAO_MATERIAIS} />
+          <Semanas id={MATERIAIS} juntarCom={APROVACAO_MATERIAIS} filtro={filtro} />
         </Suspense>
       </Pagina>
     );
@@ -74,24 +79,34 @@ export default async function EntregaPage({
   return (
     <Pagina>
       <Suspense fallback={<div className="h-[92px] animate-pulse rounded-[14px] bg-[#F0F0F1]" />}>
-        <Topo id={params.id} />
+        <Topo id={params.id} filtro={filtro} />
       </Suspense>
       <Suspense fallback={<div className="h-[520px] animate-pulse rounded-[20px] bg-[#F0F0F1]" />}>
-        <Semanas id={params.id} />
+        <Semanas id={params.id} filtro={filtro} />
       </Suspense>
     </Pagina>
   );
 }
 
 /** Abas por semana (atrasados, esta, próximas), DL em destaque e posts por cliente; a gestão antiga fica recolhida embaixo. */
-async function Semanas({ id, juntarCom }: { id: string; juntarCom?: string }) {
+type Filtro = { projetoId: string; mes: string | null };
+const NOME_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+async function Semanas({ id, juntarCom, filtro }: { id: string; juntarCom?: string; filtro?: Filtro | null }) {
   const [principal, extra] = await Promise.all([
     carregarEntrega(id, undefined, { longo: true }),
     juntarCom ? carregarEntrega(juntarCom, undefined, { longo: true }).catch(() => null) : Promise.resolve(null),
   ]);
   if (!principal) notFound();
   const d = extra ? juntarEntregas(principal, extra) : principal;
-  const { entrega, grupos, tipo, textos, hojeIso } = d;
+  const { entrega, tipo, textos, hojeIso } = d;
+  // Filtro do cliente (e do calendário): só os posts desse projeto, e desse mês quando vier.
+  const grupos = filtro
+    ? d.grupos
+        .filter((g) => g.projetoId && semTraco(g.projetoId) === semTraco(filtro.projetoId))
+        .map((g) => (filtro.mes ? { ...g, itens: g.itens.filter((i) => (i.postData ?? '').startsWith(filtro.mes!)) } : g))
+        .filter((g) => g.itens.length > 0)
+    : d.grupos;
   const fotos = Object.fromEntries(
     await Promise.all(
       grupos.map(async (g) => [g.projetoId, await getFotoDoInstagramDoProjeto(g.projetoId, g.projetoNome || g.nome).catch(() => null)] as const),
@@ -147,16 +162,40 @@ async function Semanas({ id, juntarCom }: { id: string; juntarCom?: string }) {
   );
 }
 
-async function Topo({ id }: { id: string }) {
-  const entrega = await getEntregaCompleta(id);
+async function Topo({ id, filtro }: { id: string; filtro?: Filtro | null }) {
+  const [entrega, projetos] = await Promise.all([getEntregaCompleta(id), filtro ? listAllProjetos().catch(() => []) : Promise.resolve([])]);
   if (!entrega) notFound();
+  const proj = filtro ? projetos.find((p) => semTraco(p.id) === semTraco(filtro.projetoId)) : null;
+  const handle = filtro ? nomeCurtoDoProjeto(proj?.nome ?? 'Projeto') : null;
+  const mesNome = filtro?.mes ? NOME_MES[Number(filtro.mes.slice(5, 7)) - 1] : null;
   return (
     <header className="flex flex-col gap-2">
-      <Trilha itens={[{ rotulo: 'Entregas', href: rotas.entregas() }, { rotulo: entrega.nome }]} />
+      <Trilha
+        itens={
+          filtro
+            ? [
+                { rotulo: 'Projetos', href: rotas.projetos() },
+                { rotulo: handle!, href: `${rotas.projeto(filtro.projetoId)}?aba=entregas` },
+                { rotulo: mesNome ? `${entrega.nome} · ${mesNome}` : entrega.nome },
+              ]
+            : [{ rotulo: 'Entregas', href: rotas.entregas() }, { rotulo: entrega.nome }]
+        }
+      />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em]">{entrega.nome}</h1>
+          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em]">
+            {entrega.nome}
+            {mesNome && <span className="text-[#8A8A90]"> · {mesNome}</span>}
+          </h1>
         </div>
+        {filtro && (
+          <div className="flex items-center gap-2 text-[12.5px]">
+            <span className="rounded-full bg-[#111113] px-3 py-1.5 font-bold text-white">Só {handle}</span>
+            <a href={rotas.entrega(id)} className="rounded-full border border-[#E9E9EB] bg-white px-3 py-1.5 font-bold text-[#46464B] hover:border-[#B4B4B9]">
+              Todos os clientes
+            </a>
+          </div>
+        )}
       </div>
     </header>
   );

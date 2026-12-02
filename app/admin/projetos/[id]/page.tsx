@@ -895,7 +895,13 @@ function EntregasMacro({ d, hoje }: { d: ProjetoDetalhe; hoje: string }) {
       const t = arr[0];
       const prazo = t.prazo ?? mes + '-01';
       const dias = diasEntre(hoje, prazo);
-      const href = t.entregaId ? `${rotas.entregaDoProjeto(d.id, t.entregaId)}?mes=${mes}` : rotas.tarefa(t.id);
+      // Mesma página da entrega (layout novo), já filtrada no cliente e no calendário.
+      // Criação de Pauta tem tela própria por cliente: segue pra entrega do projeto.
+      const href = !t.entregaId
+        ? rotas.tarefa(t.id)
+        : i === 0
+          ? `${rotas.entregaDoProjeto(d.id, t.entregaId)}?mes=${mes}`
+          : `${rotas.entrega(t.entregaId)}?projeto=${d.id}&mes=${mes}`;
       return { st: dias < 0 ? 'atr' : 'prox', prazo, dias, href };
     });
     const datas = [...new Set(doMes.map((t) => t.postData!.slice(0, 10)))].sort();
