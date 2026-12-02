@@ -16,9 +16,17 @@ export function avisarConcluida(tarefaId: string, rotulo?: string | null) {
 }
 
 /** Algo do post mudou (alteração pedida, copy nova): telas abertas e o popup releem os dados. */
-export function avisarMudanca(postId?: string | null) {
+export type MudancaTarefas = {
+  /** Tarefas que acabaram de nascer (aparecem na hora, antes do Notion responder). */
+  criadas?: { id: string; titulo: string; pessoa: string | null; prazo?: string | null }[];
+  /** Tarefas que saíram (concluída "Alteração | Post", aprovação reprovada…). */
+  fechadas?: string[];
+  /** Títulos que deixam de estar abertos (ex.: a "Aprovação | Arte" antiga, que vira Reprovado). */
+  fecharTitulos?: string[];
+};
+export function avisarMudanca(postId?: string | null, tarefas?: MudancaTarefas) {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('lud:dados-mudaram', { detail: { postId: postId ?? null } }));
+  window.dispatchEvent(new CustomEvent('lud:dados-mudaram', { detail: { postId: postId ?? null, ...(tarefas ?? {}) } }));
 }
 
 type Aviso = { tarefaId: string; rotulo: string | null };

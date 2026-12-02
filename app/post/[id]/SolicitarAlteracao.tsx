@@ -96,7 +96,15 @@ export function SolicitarAlteracao({
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error ?? `Erro ${res.status}`);
       setFeito(j.criadas ?? []);
-      avisarMudanca(postId);
+      // A etapa e a lista de tarefas mudam na hora (o Notion leva uns segundos pra devolver as novas).
+      const criadas = ((j.criadas ?? []) as { id?: string; titulo: string; pessoa: string | null }[])
+        .filter((c) => c.id)
+        .map((c) => ({ id: c.id!, titulo: c.titulo, pessoa: c.pessoa, prazo }));
+      avisarMudanca(postId, {
+        criadas,
+        fechadas: pedido?.tarefaId ? [pedido.tarefaId] : [],
+        fecharTitulos: criadas.filter((c) => c.titulo.startsWith('Aprovação |')).map((c) => c.titulo),
+      });
       startTransition(() => router.refresh());
     } catch (e: any) {
       setErro(e?.message ?? 'Não consegui pedir a alteração.');

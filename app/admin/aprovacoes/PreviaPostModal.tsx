@@ -997,10 +997,49 @@ export function PreviaPostModal({
     }
     // Pedido de alteração / copy nova neste post: relê a prévia (tarefas novas, etapa nova).
     function onMudou(e: Event) {
-      const pid = String((e as CustomEvent<{ postId?: string }>).detail?.postId ?? '').replace(/-/g, '');
+      const d = (e as CustomEvent<{ postId?: string; criadas?: { id: string; titulo: string; pessoa: string | null; prazo?: string | null }[]; fechadas?: string[]; fecharTitulos?: string[] }>).detail ?? {};
+      const pid = String(d.postId ?? '').replace(/-/g, '');
       if (pid && pid !== postId.replace(/-/g, '')) return;
       houveMutacao.current = true;
-      for (const ms of [1500, 6000]) setTimeout(() => buscarPrevia(postId, true).then((j) => setPreview(j)).catch(() => {}), ms);
+      const sem = (s: string) => s.replace(/-/g, '');
+      const criadas = d.criadas ?? [];
+      const fechadas = new Set((d.fechadas ?? []).map(sem));
+      const fecharTit = new Set(d.fecharTitulos ?? []);
+      const idsNovos = new Set(criadas.map((c) => sem(c.id)));
+      const agora = new Date().toISOString();
+      // Aplica o pedido em cima de uma prévia (a de agora ou a que o servidor devolver depois).
+      const aplicar = (p: any) => {
+        if (!p || (!criadas.length && !fechadas.size)) return p;
+        const ordemDe = (titulo: string) => {
+          const base = titulo.replace(/^(Alteração|Aprovação) \| /, '');
+          return p.tarefas.find((t: any) => t.titulo.trim() === `Aprovação | ${base}`)?.ordem ?? null;
+        };
+        const tarefas = p.tarefas.map((t: any) => {
+          if (idsNovos.has(sem(t.tarefaId))) return t;
+          if (fechadas.has(sem(t.tarefaId))) return { ...t, aberta: false, finalizada: t.finalizada ?? agora.slice(0, 10), finalizadaEm: t.finalizadaEm ?? agora };
+          if (fecharTit.has(t.titulo.trim()) && t.aberta) return { ...t, aberta: false, status: 'Reprovado' };
+          return t;
+        });
+        for (const c of criadas) {
+          if (tarefas.some((t: any) => sem(t.tarefaId) === sem(c.id))) continue;
+          const alt = c.titulo.startsWith('Alteração');
+          tarefas.push({ tarefaId: c.id, titulo: c.titulo, status: 'Iniciar', prazo: c.prazo ?? null, finalizada: null, finalizadaEm: null, pessoaNome: c.pessoa, pessoa: c.pessoa, pessoaAvatar: null, pessoaId: null, ordem: ordemDe(c.titulo), ordemUm: alt ? '02' : '03', categoria: alt ? 'alteracao' : 'aprovacao', aberta: true });
+        }
+        const primeira = criadas.find((c) => c.titulo.startsWith('Alteração'))?.titulo;
+        return { ...p, tarefas, status: primeira ?? p.status };
+      };
+      setPreview((p) => aplicar(p));
+      // Relê do servidor; enquanto o Notion não devolve as tarefas novas, mantém o que já apareceu.
+      for (const ms of [2500, 7000, 15000]) {
+        setTimeout(() => {
+          buscarPrevia(postId, true)
+            .then((j) => {
+              const chegou = !idsNovos.size || [...idsNovos].every((id) => j?.tarefas?.some((t: any) => sem(t.tarefaId) === id));
+              setPreview(chegou ? j : aplicar(j));
+            })
+            .catch(() => {});
+        }, ms);
+      }
     }
     window.addEventListener('lud:tarefa-concluida', onConcluida);
     window.addEventListener('lud:dados-mudaram', onMudou);
