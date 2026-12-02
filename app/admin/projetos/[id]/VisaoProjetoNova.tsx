@@ -71,8 +71,14 @@ export function VisaoProjetoNova({
   textos,
   hojeIso,
   calendario,
+  semHoje = false,
+  semEntregas = false,
 }: {
   calendario?: React.ReactNode;
+  /** Esconde o bloco "Hoje no projeto" (a página do projeto mostra isso na aba Entregas). */
+  semHoje?: boolean;
+  /** Esconde os cartões de "Entregas pendentes" (foram pra aba Entregas). */
+  semEntregas?: boolean;
   projetoId: string;
   clienteNome: string;
   rotuloCliente: string;
@@ -263,6 +269,7 @@ export function VisaoProjetoNova({
       )}
 
       {/* ---- hoje no projeto (compacto) */}
+      {!semHoje && (
       <section className="grid gap-5 rounded-[20px] border border-[#E9E9EB] bg-white p-5 md:grid-cols-[auto_minmax(0,1fr)]">
         <div className="flex items-center gap-4">
           <Anel
@@ -324,11 +331,13 @@ export function VisaoProjetoNova({
           {gruposHoje.length > 3 && <span className="text-[11.5px] text-[#636369]">e mais {gruposHoje.length - 3} tipos de tarefa na lista abaixo</span>}
         </div>
       </section>
+      )}
 
       {/* ---- calendário (vem pronto do servidor) */}
       {calendario}
 
       {/* ---- entregas pendentes */}
+      {!semEntregas && (
       <section id="entregas" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <h2 className="text-[20px] font-extrabold tracking-[-0.01em]">Entregas pendentes</h2>
@@ -398,6 +407,7 @@ export function VisaoProjetoNova({
           </div>
         )}
       </section>
+      )}
 
       {/* ---- tarefas */}
       <section className="flex flex-col gap-2 rounded-[20px] border border-[#E9E9EB] bg-white p-5">

@@ -40,7 +40,7 @@ import { nomeCurtoDoProjeto, rotas } from '@/lib/rotas';
 import { FiltroPeriodo } from './FiltroPeriodo';
 import { VisaoProjetoNova } from './VisaoProjetoNova';
 import { CalendarioProjetoNovo } from './CalendarioProjetoNovo';
-import { ComentariosInternos, LateralWhatsapp, type MsgLateral } from './LateralWhatsapp';
+import { LateralWhatsapp, type MsgLateral } from './LateralWhatsapp';
 import { AcoesProjeto } from './AcoesProjeto';
 import { TrafegoProjeto } from './TrafegoProjeto';
 import { EsqueletoProjeto } from './EsqueletoProjeto';
@@ -443,11 +443,11 @@ const METRICAS: {
 // Página em abas: Calendário · Entregas · Desempenho · Ficha
 // ============================================================================
 
-type Aba = 'geral' | 'desempenho';
+type Aba = 'geral' | 'entregas' | 'desempenho';
 
 function normalizeAba(v: string | string[] | undefined): Aba {
   const s = Array.isArray(v) ? v[0] : v;
-  return s === 'desempenho' ? 'desempenho' : 'geral';
+  return s === 'desempenho' ? 'desempenho' : s === 'entregas' ? 'entregas' : 'geral';
 }
 
 function resolveMes(v: string | string[] | undefined): { year: number; month: number } {
@@ -462,7 +462,7 @@ function resolveMes(v: string | string[] | undefined): { year: number; month: nu
 }
 
 function hrefProjeto(id: string, aba: Aba): string {
-  return aba === 'desempenho' ? `/admin/projetos/${id}?aba=desempenho` : `/admin/projetos/${id}`;
+  return aba === 'geral' ? `/admin/projetos/${id}` : `/admin/projetos/${id}?aba=${aba}`;
 }
 
 // ---- cabeçalho (capa + avatar sobreposto) ----------------------------------
@@ -573,6 +573,7 @@ function CabecalhoProjeto({
 function TabNav({ id, aba }: { id: string; aba: Aba }) {
   const tabs: { id: Aba; label: string }[] = [
     { id: 'geral', label: 'Visão geral' },
+    { id: 'entregas', label: 'Entregas' },
     { id: 'desempenho', label: 'Desempenho' },
   ];
   return (
@@ -771,7 +772,8 @@ async function VisaoGeral({
   hoje: string;
   grupos: { id: string; nome: string; apelido: string | null }[];
 }) {
-  const [{ itens: itensCliente, textos }, mensagens] = await Promise.all([itensDoCliente(d.id), mensagensDoGrupo(grupos[0]?.id ?? null, d.id)]);
+  // O grupo do WhatsApp saiu da lateral da Visão geral (a Luiza achou que não fazia sentido ali).
+  const { itens: itensCliente, textos } = await itensDoCliente(d.id);
 
   // Projeto que não é de conteúdo (e-book, site…): não tem posts. Avisa e
   // leva pros projetos de Instagram/TikTok da mesma cliente.
@@ -798,7 +800,7 @@ async function VisaoGeral({
   const gruposWpp = grupos.map((g) => ({ id: g.id, nome: g.nome, apelido: g.apelido?.trim() || null }));
 
   return (
-    <div className="grid grid-cols-1 items-start gap-[18px] lg:grid-cols-[minmax(0,1fr)_330px]">
+    <div className="grid grid-cols-1 items-start gap-[18px]">
       <div className="flex min-w-0 flex-col gap-[18px]">
         {!ehDePosts && (
           <div className="rounded-[20px] border border-[#E9E9EB] bg-white px-5 py-4 text-[13px] leading-[1.55] text-[#46464B]">
@@ -830,11 +832,9 @@ async function VisaoGeral({
           textos={textos}
           hojeIso={hoje}
           calendario={ehDePosts ? <CalendarioProjetoNovo projetoId={d.id} ano={ano} mes={mes} postsIniciais={postsDoMes} hojeIso={hoje} /> : null}
+          semHoje
+          semEntregas
         />
-      </div>
-      <div className="flex min-w-0 flex-col gap-[18px]">
-        <LateralWhatsapp projetoId={d.id} clienteNome={d.clienteNome ?? d.nome} gruposWpp={gruposWpp} mensagens={mensagens} itensCliente={itensCliente} textos={textos} hojeIso={hoje} />
-        <ComentariosInternos />
       </div>
     </div>
   );
@@ -854,6 +854,96 @@ async function LateralTrafego({ d, hoje, grupos }: { d: ProjetoDetalhe; hoje: st
       <AcoesProjeto acoes={acoes} hojeIso={hoje} />
       <LateralWhatsapp projetoId={d.id} clienteNome={d.clienteNome ?? d.nome} gruposWpp={gruposWpp} mensagens={mensagens} itensCliente={itensCliente} textos={textos} hojeIso={hoje} />
     </>
+  );
+}
+
+// ---- aba Entregas: as 8 entregas macro, na ordem do processo ------------------
+
+const ENTREGAS_MACRO: { nome: string; casa: RegExp }[] = [
+  { nome: 'Criação de Pauta', casa: /^cria[çc][ãa]o de pauta$/i },
+  { nome: 'Aprovação | Pauta', casa: /^aprova[çc][ãa]o \| pauta$/i },
+  { nome: 'Materiais', casa: /^materiais para produ[çc][ãa]o$/i },
+  { nome: 'Pré-produção', casa: /^solicita[çc][ãa]o produ[çc][ãa]o$/i },
+  { nome: 'Briefing', casa: /^briefing & copy$/i },
+  { nome: 'Arte', casa: /^arte$/i },
+  { nome: 'Aprovação | Post', casa: /^aprova[çc][ãa]o \| post$/i },
+  { nome: 'Programar', casa: /^programar$/i },
+];
+
+function diasEntre(de: string, ate: string): number {
+  const [a, b] = [de, ate].map((x) => Date.UTC(Number(x.slice(0, 4)), Number(x.slice(5, 7)) - 1, Number(x.slice(8, 10))));
+  return Math.round((b - a) / 86_400_000);
+}
+
+const COR_INICIAIS: [string, string][] = [['#DCE8F5', '#24466B'], ['#F2D0EA', '#6A2B5F'], ['#E2DDFA', '#3D3478'], ['#EFE4D8', '#5A4634'], ['#D8EDCF', '#2E5520']];
+
+function EntregasMacro({ d, hoje }: { d: ProjetoDetalhe; hoje: string }) {
+  const quadros = ENTREGAS_MACRO.map((m, i) => {
+    const abertas = d.tarefas
+      .filter((t) => m.casa.test(t.titulo.trim()) && !/^(conclu|reprovad|cancelad|finaliz)/i.test(t.status ?? ''))
+      .sort((a, b) => (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999'));
+    const primeira = abertas[0] ?? null;
+    const prazo = primeira?.prazo ?? null;
+    const dias = prazo ? diasEntre(hoje, prazo) : null;
+    const st: 'atr' | 'hoje' | 'prox' | 'ok' = !primeira ? 'ok' : dias === null ? 'prox' : dias < 0 ? 'atr' : dias === 0 ? 'hoje' : 'prox';
+    const href = primeira ? (primeira.entregaId ? rotas.entregaDoProjeto(d.id, primeira.entregaId) : rotas.tarefa(primeira.id)) : null;
+    return { i: i + 1, nome: m.nome, primeira, prazo, dias, st, n: abertas.length, href };
+  });
+  const atrasadas = quadros.filter((q) => q.st === 'atr').length;
+  const deHoje = quadros.filter((q) => q.st === 'hoje').length;
+  const pessoas = [...new Set(d.tarefas.map((t) => t.pessoa).filter(Boolean) as string[])];
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="text-[20px] font-extrabold tracking-[-0.01em]">Entregas</h2>
+        {atrasadas > 0 && <span className="text-[13.5px] font-extrabold text-[#C0392B]">{atrasadas} {atrasadas === 1 ? 'atrasada' : 'atrasadas'}</span>}
+        {deHoje > 0 && <span className="text-[13.5px] text-[#46464B]">· {deHoje} {deHoje === 1 ? 'vence' : 'vencem'} hoje</span>}
+        {atrasadas === 0 && deHoje === 0 && <span className="text-[13.5px] text-[#2E7D4F]">tudo em dia</span>}
+        <span className="ml-auto text-[12.5px] text-[#8A8A90]">na ordem do processo · hoje é {hoje.slice(8)}/{hoje.slice(5, 7)}</span>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {quadros.map((q) => {
+          const cor = q.st === 'atr' ? '#C0392B' : q.st === 'hoje' ? '#111113' : q.st === 'ok' ? '#2E7D4F' : '#8A8A90';
+          const grande = q.st === 'ok' ? '✓' : q.st === 'hoje' ? 'hoje' : q.dias === null ? '–' : String(Math.abs(q.dias));
+          const texto =
+            q.st === 'ok' ? 'em dia' : q.st === 'hoje' ? 'vence' : q.dias === null ? 'sem prazo' : q.st === 'atr' ? (Math.abs(q.dias) === 1 ? 'dia de atraso' : 'dias de atraso') : q.dias === 1 ? 'dia pra entregar' : 'dias pra entregar';
+          const pessoa = q.primeira?.pessoa ?? null;
+          const ini = pessoa ? pessoa.split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase() : null;
+          const [bgAv, fgAv] = COR_INICIAIS[Math.max(0, pessoas.indexOf(pessoa ?? '')) % COR_INICIAIS.length];
+          const corpo = (
+            <>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-extrabold text-[#B4B4B9]">{q.i}</span>
+                <b className="text-[15px]">{q.nome}</b>
+                {ini && (
+                  <span title={pessoa ?? ''} className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-full text-[9.5px] font-extrabold" style={{ background: bgAv, color: fgAv }}>
+                    {ini}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-baseline gap-1.5" style={{ color: cor }}>
+                <span className={`font-black leading-none ${grande.length > 2 ? 'text-[28px]' : 'text-[38px]'}`}>{grande}</span>
+                <span className="text-[13.5px] font-extrabold">{texto}</span>
+              </div>
+              <div className="mt-auto flex justify-between text-[12px] text-[#8A8A90]">
+                <span>prazo {q.prazo ? `${q.prazo.slice(8)}/${q.prazo.slice(5, 7)}` : '—'}</span>
+                <span>{q.n ? `${q.n} ${q.n === 1 ? 'aberta' : 'abertas'}` : 'nada aberto'}</span>
+              </div>
+            </>
+          );
+          const cls = `flex min-h-[150px] flex-col gap-2.5 rounded-[18px] border p-4 ${q.st === 'atr' ? 'border-[#F3D6D3] bg-[#FDF3F2]' : 'border-[#ECECEE] bg-white'}`;
+          return q.href ? (
+            <Link key={q.nome} href={q.href} className={`${cls} hover:border-[#B4B4B9]`}>
+              {corpo}
+            </Link>
+          ) : (
+            <div key={q.nome} className={cls}>
+              {corpo}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -1059,6 +1149,7 @@ async function ProjetoShell({
           />
         </Suspense>
       )}
+      {aba === 'entregas' && <EntregasMacro d={d} hoje={hoje} />}
       {aba === 'desempenho' && (
         <Suspense fallback={<div className="h-[320px] animate-pulse rounded-[20px] bg-[#F4F4F5]" />}>
           <DesempenhoTab id={id} inicioMs={inicioMs} fimMs={fimMs} config={d.config} />
