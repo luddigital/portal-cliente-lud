@@ -88,6 +88,25 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { ta
     window.addEventListener('lud:tarefa-concluida', ouvir);
     return () => window.removeEventListener('lud:tarefa-concluida', ouvir);
   }, [doServidor]);
+  // Pedido de alteração feito no popup: a aprovação antiga e a "Alteração | Post" saem da lista na hora
+  // (e não voltam enquanto o Notion ainda devolve a versão velha). As tarefas novas chegam na releitura.
+  const [removidas, setRemovidas] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const sem = (s: string) => s.replace(/-/g, '');
+    const ouvir = (e: Event) => {
+      const d = (e as CustomEvent<{ postId?: string; criadas?: { id: string }[]; fechadas?: string[]; fecharTitulos?: string[] }>).detail ?? {};
+      const pid = sem(String(d.postId ?? ''));
+      const novas = new Set((d.criadas ?? []).map((c) => sem(c.id)));
+      const fech = new Set((d.fechadas ?? []).map(sem));
+      const tits = new Set(d.fecharTitulos ?? []);
+      const ids = doServidor
+        .filter((t) => !novas.has(sem(t.id)) && (fech.has(sem(t.id)) || (pid && t.postId && sem(t.postId) === pid && tits.has(t.titulo.trim()))))
+        .map((t) => t.id);
+      if (ids.length) setRemovidas((r) => new Set([...r, ...ids]));
+    };
+    window.addEventListener('lud:dados-mudaram', ouvir);
+    return () => window.removeEventListener('lud:dados-mudaram', ouvir);
+  }, [doServidor]);
   const amanha = soma(hoje, 1);
   const fimSemana = soma(hoje, 7);
   const [feitas, setFeitas] = useState<Record<string, true>>({});
@@ -123,7 +142,7 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { ta
   const concluidaAgora = useConcluidaAgora();
   // Riscada: concluindo agora, concluída há pouco, ou concluída aqui e já fora do Notion (desfazer traz de volta).
   const feita = (t: LinhaTarefa) =>
-    !!feitas[t.id] || concluidaAgora(t.id) || (!!concluidasAqui[t.id] && !doServidor.some((x) => x.id === t.id));
+    !!feitas[t.id] || concluidaAgora(t.id) || removidas.has(t.id) || (!!concluidasAqui[t.id] && !doServidor.some((x) => x.id === t.id));
   const visiveis = tarefas.filter(
     (t) => (!feita(t) || !!concluidasAqui[t.id]) && (pessoa === 'todas' || (t.pessoa ?? 'Sem responsável') === pessoa) &&
       !(soProntas && t.antes) &&
