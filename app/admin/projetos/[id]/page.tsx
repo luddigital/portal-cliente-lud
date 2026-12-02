@@ -875,74 +875,133 @@ function diasEntre(de: string, ate: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-const COR_INICIAIS: [string, string][] = [['#DCE8F5', '#24466B'], ['#F2D0EA', '#6A2B5F'], ['#E2DDFA', '#3D3478'], ['#EFE4D8', '#5A4634'], ['#D8EDCF', '#2E5520']];
+const NOME_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
+type CelulaTrilha =
+  | { st: 'atr' | 'prox'; prazo: string; dias: number; href: string | null }
+  | { st: 'ok' | 'nada' };
+
+/** Aba Entregas: uma trilha por calendário (mês em que os posts vão ao ar), com as 8 entregas macro. */
 function EntregasMacro({ d, hoje }: { d: ProjetoDetalhe; hoje: string }) {
-  const quadros = ENTREGAS_MACRO.map((m, i) => {
-    const abertas = d.tarefas
-      .filter((t) => m.casa.test(t.titulo.trim()) && !/^(conclu|reprovad|cancelad|finaliz)/i.test(t.status ?? ''))
-      .sort((a, b) => (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999'));
-    const primeira = abertas[0] ?? null;
-    const prazo = primeira?.prazo ?? null;
-    const dias = prazo ? diasEntre(hoje, prazo) : null;
-    const st: 'atr' | 'hoje' | 'prox' | 'ok' = !primeira ? 'ok' : dias === null ? 'prox' : dias < 0 ? 'atr' : dias === 0 ? 'hoje' : 'prox';
-    const href = primeira ? (primeira.entregaId ? rotas.entregaDoProjeto(d.id, primeira.entregaId) : rotas.tarefa(primeira.id)) : null;
-    return { i: i + 1, nome: m.nome, primeira, prazo, dias, st, n: abertas.length, href };
+  const abertas = d.tarefas.filter((t) => t.postData && !/^(conclu|reprovad|cancelad|finaliz|exclu)/i.test(t.status ?? ''));
+  const meses = [...new Set(abertas.map((t) => t.postData!.slice(0, 7)))].sort();
+  const etapaDe = (titulo: string) => ENTREGAS_MACRO.findIndex((m) => m.casa.test(titulo.trim()));
+  const linhas = meses.map((mes) => {
+    const doMes = abertas.filter((t) => t.postData!.startsWith(mes));
+    const porEtapa = ENTREGAS_MACRO.map((_, i) => doMes.filter((t) => etapaDe(t.titulo) === i).sort((a, b) => (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999')));
+    const ultimaComAberta = porEtapa.reduce((u, arr, i) => (arr.length ? i : u), -1);
+    const celulas: CelulaTrilha[] = porEtapa.map((arr, i) => {
+      if (!arr.length) return { st: i < ultimaComAberta ? 'ok' : 'nada' };
+      const t = arr[0];
+      const prazo = t.prazo ?? mes + '-01';
+      const dias = diasEntre(hoje, prazo);
+      const href = t.entregaId ? `${rotas.entregaDoProjeto(d.id, t.entregaId)}?mes=${mes}` : rotas.tarefa(t.id);
+      return { st: dias < 0 ? 'atr' : 'prox', prazo, dias, href };
+    });
+    const datas = [...new Set(doMes.map((t) => t.postData!.slice(0, 10)))].sort();
+    const posts = new Set(doMes.map((t) => t.postId).filter(Boolean)).size;
+    const verdeAte = celulas.findIndex((c) => c.st !== 'ok');
+    return { mes, celulas, posts, de: datas[0], ate: datas[datas.length - 1], verdeAte: verdeAte === -1 ? celulas.length - 1 : verdeAte - 1 };
   });
-  const atrasadas = quadros.filter((q) => q.st === 'atr').length;
-  const deHoje = quadros.filter((q) => q.st === 'hoje').length;
-  const pessoas = [...new Set(d.tarefas.map((t) => t.pessoa).filter(Boolean) as string[])];
+  const atrasadas = linhas.reduce((s, l) => s + l.celulas.filter((c) => c.st === 'atr').length, 0);
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  const GRADE = 'grid grid-cols-[200px_minmax(0,1fr)] gap-4';
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-[20px] font-extrabold tracking-[-0.01em]">Entregas</h2>
-        {atrasadas > 0 && <span className="text-[13.5px] font-extrabold text-[#C0392B]">{atrasadas} {atrasadas === 1 ? 'atrasada' : 'atrasadas'}</span>}
-        {deHoje > 0 && <span className="text-[13.5px] text-[#46464B]">· {deHoje} {deHoje === 1 ? 'vence' : 'vencem'} hoje</span>}
-        {atrasadas === 0 && deHoje === 0 && <span className="text-[13.5px] text-[#2E7D4F]">tudo em dia</span>}
-        <span className="ml-auto text-[12.5px] text-[#8A8A90]">na ordem do processo · hoje é {hoje.slice(8)}/{hoje.slice(5, 7)}</span>
+        {atrasadas > 0 ? (
+          <span className="text-[13.5px] font-extrabold text-[#C0392B]">{atrasadas} {atrasadas === 1 ? 'atrasada' : 'atrasadas'}</span>
+        ) : (
+          <span className="text-[13.5px] font-bold text-[#2E7D4F]">tudo em dia</span>
+        )}
+        <span className="ml-auto text-[12.5px] text-[#8A8A90]">hoje é {dm(hoje)}</span>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {quadros.map((q) => {
-          const cor = q.st === 'atr' ? '#C0392B' : q.st === 'hoje' ? '#111113' : q.st === 'ok' ? '#2E7D4F' : '#8A8A90';
-          const grande = q.st === 'ok' ? '✓' : q.st === 'hoje' ? 'hoje' : q.dias === null ? '–' : String(Math.abs(q.dias));
-          const texto =
-            q.st === 'ok' ? 'em dia' : q.st === 'hoje' ? 'vence' : q.dias === null ? 'sem prazo' : q.st === 'atr' ? (Math.abs(q.dias) === 1 ? 'dia de atraso' : 'dias de atraso') : q.dias === 1 ? 'dia pra entregar' : 'dias pra entregar';
-          const pessoa = q.primeira?.pessoa ?? null;
-          const ini = pessoa ? pessoa.split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase() : null;
-          const [bgAv, fgAv] = COR_INICIAIS[Math.max(0, pessoas.indexOf(pessoa ?? '')) % COR_INICIAIS.length];
-          const corpo = (
-            <>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-extrabold text-[#B4B4B9]">{q.i}</span>
-                <b className="text-[15px]">{q.nome}</b>
-                {ini && (
-                  <span title={pessoa ?? ''} className="ml-auto inline-flex h-6 w-6 items-center justify-center rounded-full text-[9.5px] font-extrabold" style={{ background: bgAv, color: fgAv }}>
-                    {ini}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-1.5" style={{ color: cor }}>
-                <span className={`font-black leading-none ${grande.length > 2 ? 'text-[28px]' : 'text-[38px]'}`}>{grande}</span>
-                <span className="text-[13.5px] font-extrabold">{texto}</span>
-              </div>
-              <div className="mt-auto flex justify-between text-[12px] text-[#8A8A90]">
-                <span>prazo {q.prazo ? `${q.prazo.slice(8)}/${q.prazo.slice(5, 7)}` : '—'}</span>
-                <span>{q.n ? `${q.n} ${q.n === 1 ? 'aberta' : 'abertas'}` : 'nada aberto'}</span>
-              </div>
-            </>
-          );
-          const cls = `flex min-h-[150px] flex-col gap-2.5 rounded-[18px] border p-4 ${q.st === 'atr' ? 'border-[#F3D6D3] bg-[#FDF3F2]' : 'border-[#ECECEE] bg-white'}`;
-          return q.href ? (
-            <Link key={q.nome} href={q.href} className={`${cls} hover:border-[#B4B4B9]`}>
-              {corpo}
-            </Link>
-          ) : (
-            <div key={q.nome} className={cls}>
-              {corpo}
+      {linhas.length === 0 ? (
+        <div className="rounded-[20px] border border-[#E9E9EB] bg-white p-5 text-[13px] text-[#636369]">Nenhum calendário com entrega aberta agora.</div>
+      ) : (
+        <>
+          <div className={`${GRADE} px-5 max-md:hidden`}>
+            <span />
+            <div className="grid grid-cols-8">
+              {ENTREGAS_MACRO.map((m) => (
+                <span key={m.nome} className="text-center text-[11.5px] font-extrabold text-[#46464B]">{m.nome}</span>
+              ))}
             </div>
-          );
-        })}
-      </div>
+          </div>
+          {linhas.map((l) => {
+            const at = l.celulas.filter((c) => c.st === 'atr').length;
+            const ok = l.celulas.filter((c) => c.st === 'ok').length;
+            return (
+              <div key={l.mes} className={`${GRADE} items-center rounded-[20px] border border-[#E9E9EB] bg-white px-5 py-4 max-md:grid-cols-1`}>
+                <div>
+                  <b className="text-[17px] capitalize">{NOME_MES[Number(l.mes.slice(5, 7)) - 1]}</b>
+                  <div className="mt-0.5 text-[12px] text-[#8A8A90]">
+                    {l.posts} {l.posts === 1 ? 'post' : 'posts'} · no ar {l.de === l.ate ? dm(l.de) : `${l.de.slice(8, 10)} a ${dm(l.ate)}`}
+                  </div>
+                  <div className={`mt-1.5 text-[12.5px] font-bold ${at ? 'text-[#C0392B]' : 'text-[#46464B]'}`}>
+                    {at ? `${at} ${at === 1 ? 'atrasada' : 'atrasadas'}` : `${ok} de 8 feitas`}
+                  </div>
+                </div>
+                <div className="relative">
+                  <div className="absolute left-[6.25%] right-[6.25%] top-[14px] h-[3px] rounded bg-[#ECECEE]" />
+                  {l.verdeAte > 0 && <div className="absolute left-[6.25%] top-[14px] h-[3px] rounded bg-[#2E7D4F]" style={{ width: `${l.verdeAte * 12.5}%` }} />}
+                  <div className="relative grid grid-cols-8">
+                    {l.celulas.map((c, i) => {
+                      const nome = ENTREGAS_MACRO[i].nome;
+                      if (c.st === 'ok')
+                        return (
+                          <div key={i} title={`${nome}: feito`} className="flex flex-col items-center gap-1.5">
+                            <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#2E7D4F] text-[15px] font-black text-white">✓</span>
+                            <span className="h-[30px]" />
+                          </div>
+                        );
+                      if (c.st === 'nada')
+                        return (
+                          <div key={i} title={`${nome}: ainda não começa`} className="flex flex-col items-center gap-1.5">
+                            <span className="my-2 h-[14px] w-[14px] rounded-full bg-[#E4E4E7]" />
+                            <span className="h-[30px]" />
+                          </div>
+                        );
+                      const cc = c as Extract<CelulaTrilha, { st: 'atr' | 'prox' }>;
+                      const atr = cc.st === 'atr';
+                      const corpo = (
+                        <>
+                          {atr ? (
+                            <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#C0392B] text-[15px] font-black text-white">!</span>
+                          ) : (
+                            <span className="h-[30px] w-[30px] rounded-full border-2 border-[#111113] bg-white" />
+                          )}
+                          <span className="h-[30px] text-center leading-tight">
+                            {atr ? (
+                              <>
+                                <span className="block text-[13.5px] font-extrabold text-[#C0392B]">{-cc.dias} {cc.dias === -1 ? 'dia' : 'dias'}</span>
+                                <span className="block text-[11px] text-[#C0392B]">de atraso</span>
+                              </>
+                            ) : (
+                              <>
+                                <span className="block text-[13.5px] font-extrabold">{dm(cc.prazo)}</span>
+                                <span className="block text-[11px] text-[#8A8A90]">{cc.dias === 0 ? 'hoje' : cc.dias === 1 ? 'amanhã' : `em ${cc.dias} dias`}</span>
+                              </>
+                            )}
+                          </span>
+                        </>
+                      );
+                      return cc.href ? (
+                        <Link key={i} href={cc.href} title={nome} className="flex flex-col items-center gap-1.5 rounded-[12px] hover:bg-[#F7F7F8]">
+                          {corpo}
+                        </Link>
+                      ) : (
+                        <div key={i} title={nome} className="flex flex-col items-center gap-1.5">{corpo}</div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </>
+      )}
     </section>
   );
 }

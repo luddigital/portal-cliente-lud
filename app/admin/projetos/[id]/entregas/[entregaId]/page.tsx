@@ -19,18 +19,32 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /** Projetos › projeto › entrega: a entrega só desse projeto (visual novo "NovaEntrega", linha do tempo por post). */
-export default function EntregaDoProjetoPage({ params }: { params: { id: string; entregaId: string } }) {
+export default function EntregaDoProjetoPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string; entregaId: string };
+  searchParams?: Record<string, string | string[] | undefined>;
+}) {
+  // ?mes=AAAA-MM (vem da trilha da aba Entregas do projeto): mostra só os posts desse calendário.
+  const m = Array.isArray(searchParams?.mes) ? searchParams?.mes[0] : searchParams?.mes;
+  const mes = m && /^\d{4}-\d{2}$/.test(m) ? m : null;
   return (
     <Suspense fallback={<EsqueletoBlocos kpis={4} blocos={[150, 260, 520]} lateral />}>
-      <Conteudo projetoId={params.id} entregaId={params.entregaId} />
+      <Conteudo projetoId={params.id} entregaId={params.entregaId} mes={mes} />
     </Suspense>
   );
 }
 
-async function Conteudo({ projetoId, entregaId }: { projetoId: string; entregaId: string }) {
+const NOME_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+async function Conteudo({ projetoId, entregaId, mes }: { projetoId: string; entregaId: string; mes: string | null }) {
   const d = await carregarEntrega(entregaId, projetoId, { longo: true });
   if (!d) notFound();
-  const grupo = d.grupos.find((g) => g.projetoId && semTraco(g.projetoId) === semTraco(projetoId)) ?? null;
+  const achado = d.grupos.find((g) => g.projetoId && semTraco(g.projetoId) === semTraco(projetoId)) ?? null;
+  const doMes = achado && mes ? achado.itens.filter((i) => (i.postData ?? '').startsWith(mes)) : null;
+  const grupo = achado && doMes && doMes.length ? { ...achado, itens: doMes } : achado;
+  const nomeEntrega = mes && doMes && doMes.length ? `${d.entrega.nome} · ${NOME_MES[Number(mes.slice(5, 7)) - 1]}` : d.entrega.nome;
 
   if (!grupo) {
     const nome = await getProjetoNome(projetoId).catch(() => 'Projeto');
@@ -41,10 +55,10 @@ async function Conteudo({ projetoId, entregaId }: { projetoId: string; entregaId
             { rotulo: 'Projetos', href: rotas.projetos() },
             { rotulo: nomeCurtoDoProjeto(nome), href: rotas.projeto(projetoId) },
             { rotulo: 'Entregas', href: rotas.entregasDoProjeto(projetoId) },
-            { rotulo: d.entrega.nome },
+            { rotulo: nomeEntrega },
           ]}
         />
-        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em]">{d.entrega.nome}</h1>
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em]">{nomeEntrega}</h1>
         <Card>
           <p className="text-[13.5px] text-[#46464B]">
             Esse projeto não tem tarefas nessa entrega agora (olhamos de 45 dias atrás até 10 dias pra frente).{' '}
@@ -75,7 +89,7 @@ async function Conteudo({ projetoId, entregaId }: { projetoId: string; entregaId
       return (
         <EntregaPautaNova
           entregaId={d.entrega.id}
-          entregaNome={d.entrega.nome}
+          entregaNome={nomeEntrega}
           frequencia={d.entrega.frequencia ?? null}
           c={c}
           hoje={d.hojeIso}
@@ -90,7 +104,7 @@ async function Conteudo({ projetoId, entregaId }: { projetoId: string; entregaId
   return (
     <EntregaProjetoNova
       entregaId={d.entrega.id}
-      entregaNome={d.entrega.nome}
+      entregaNome={nomeEntrega}
       frequencia={d.entrega.frequencia ?? null}
       tipo={d.tipo}
       grupo={grupo}
