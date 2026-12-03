@@ -233,10 +233,11 @@ function cacheComReserva<A extends any[], R>(
   const principal = unstable_cache(fn, chave, opcoes);
   const reserva = unstable_cache(fn, [...chave, 'reserva'], { revalidate: 120 });
   return async (...args: A) => {
-    // Quem acabou de mexer espera um pouco mais pela versão nova (até 8 s), mas nunca a consulta
+    // Quem acabou de mexer espera um pouco mais pela versão nova (até 3 s; o RefrescoAposConcluir
+    // atualiza a tela depois), mas nunca a consulta
     // inteira: esperar o Notion sem limite estourava os 60 s e a página caía ("o portal fica off").
     const p = principal(...args);
-    const espera = acabouDeMudar() ? 8000 : 1500;
+    const espera = acabouDeMudar() ? 3000 : 1500;
     const rapido = await Promise.race([p.then((v) => ({ v })), new Promise<null>((r) => setTimeout(() => r(null), espera))]);
     if (rapido) return rapido.v;
     try {
@@ -6330,6 +6331,8 @@ async function _listarTarefasAbertasDeTodosUncached(): Promise<TarefaDeTodos[]> 
   const desde = desloca(-90);
   const ate = desloca(31);
 
+  // Tarefas e posts em paralelo: são independentes, e em fila a leitura sem cache passava de 20 s.
+  const lerTarefas = async () => {
   const brutas: any[] = [];
   let cursor: string | undefined;
   do {
@@ -6351,10 +6354,13 @@ async function _listarTarefasAbertasDeTodosUncached(): Promise<TarefaDeTodos[]> 
     brutas.push(...(r.results as any[]));
     cursor = r.has_more ? r.next_cursor ?? undefined : undefined;
   } while (cursor && brutas.length < 2000);
+  return brutas;
+  };
 
   // Títulos e datas dos posts numa consulta só (todos os projetos).
+  const lerPosts = async () => {
   const posts = new Map<string, { titulo: string; data: string | null }>();
-  cursor = undefined;
+  let cursor: string | undefined;
   try {
     do {
       const r = await notion.databases.query({
@@ -6380,7 +6386,10 @@ async function _listarTarefasAbertasDeTodosUncached(): Promise<TarefaDeTodos[]> 
   } catch (err: any) {
     console.warn('[dashboard] títulos dos posts:', err?.message);
   }
+  return posts;
+  };
 
+  const [brutas, posts] = await Promise.all([lerTarefas(), lerPosts()]);
   return brutas.map((t) => {
     const tt = Object.values(t.properties).find((x: any) => x.type === 'title') as any;
     const postId = ((getProp(t, env.notion.taskProps.post)?.relation ?? [])[0]?.id as string) ?? null;
