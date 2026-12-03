@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { unstable_cache } from 'next/cache';
+import { revalidateTag, unstable_cache } from 'next/cache';
 import { cookies } from 'next/headers';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
@@ -50,10 +50,22 @@ async function previaGuardada(id: string) {
   // Listas comuns a todos os posts lidas aqui fora (onde o cache funciona) e guardadas na memória:
   // lá dentro o Next ignora os outros caches.
   await Promise.all([getProjetoColaborativoMap().catch(() => null), listColaboradores().catch(() => null)]);
-  return unstable_cache(() => montarPrevia(id, true), ['previa-post-v3', id], {
-    revalidate: 300,
-    tags: ['previas', `previa:${id.replace(/-/g, '')}`],
-  })();
+  const guardada = await unstable_cache(
+    async () => {
+      const p = await montarPrevia(id, true);
+      return p ? { ...p, geradoEm: Date.now() } : null;
+    },
+    ['previa-post-v4', id],
+    { revalidate: 300, tags: ['previas', `previa:${id.replace(/-/g, '')}`] },
+  )();
+  // A reserva do Next devolve a versão velha uma vez antes de renovar. Se ela tem mais de 5 min
+  // (ex.: alguém concluiu a tarefa direto no Notion ontem), monta de novo agora: a etapa do post
+  // não pode aparecer errada ("em alteração" quando a alteração já foi feita).
+  if (guardada && Date.now() - guardada.geradoEm > 300_000) {
+    revalidateTag(`previa:${id.replace(/-/g, '')}`);
+    return montarPrevia(id, true);
+  }
+  return guardada;
 }
 
 async function montarPrevia(postId: string, ehAdmin: boolean) {
