@@ -1,0 +1,285 @@
+/**
+ * Ponte da página "Produção de pauta" (artefato do Claude) → Notion.
+ *
+ * A página grava a pauta e a copy de cada post na tabela `producao_posts` (Supabase).
+ * Aqui a gente escreve no post do Notion só os campos que mudaram desde a última vez
+ * (hash por campo em `notion_hash`), nas seções do template:
+ *   aba Lud: Ideia do Post, Por que acreditamos, Briefing do Post, Roteiro do Reel / Copy para carrossel
+ *   aba Informações e Materiais: caixas de "Informações que precisamos" e "Materiais que precisamos"
+ *   aba Post: Legenda
+ * Pauta só vai quando está aprovada; copy e legenda só quando a copy está aprovada.
+ */
+import { Client } from '@notionhq/client';
+import { createHash } from 'crypto';
+import { fetchDoNotion } from './notionFetch';
+import { env } from './env';
+import { supabaseAdmin } from './supabase';
+
+const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+
+type Linha = {
+  post_id: string;
+  titulo: string | null;
+  formato: string | null;
+  ideia: string | null;
+  porque: string | null;
+  info: string | null;
+  mat: string | null;
+  briefing: string | null;
+  copy: string | null;
+  legenda: string | null;
+  status_pauta: string | null;
+  status_copy: string | null;
+  notion_hash: Record<string, string> | null;
+};
+
+type Bloco = { id: string; type: string; texto: string; pai: string; filhos: boolean; raw: any };
+
+const PAUTA = ['ideia', 'porque', 'info', 'mat'] as const;
+const COPY = ['briefing', 'copy', 'legenda'] as const;
+type Campo = (typeof PAUTA)[number] | (typeof COPY)[number] | 'titulo';
+
+const hash = (s: string) => createHash('sha1').update(s).digest('hex').slice(0, 16);
+const limpaId = (id: string) => id.replace(/^n/, '').replace(/-/g, '');
+
+function textoDoBloco(b: any): string {
+  const rt = b?.[b.type]?.rich_text;
+  return Array.isArray(rt) ? rt.map((r: any) => r.plain_text).join('').trim() : '';
+}
+
+/** Árvore da página achatada, na ordem de leitura (sem cache: aqui a gente vai escrever). */
+async function blocosDaPagina(id: string, nivel = 0): Promise<Bloco[]> {
+  if (nivel > 5) return [];
+  const out: Bloco[] = [];
+  let cursor: string | undefined;
+  do {
+    const r: any = await notion.blocks.children.list({ block_id: id, page_size: 100, start_cursor: cursor });
+    for (const b of r.results as any[]) {
+      const p = b.parent ?? {};
+      out.push({
+        id: b.id,
+        type: b.type,
+        texto: textoDoBloco(b),
+        pai: String(p.block_id ?? p.page_id ?? '').replace(/-/g, ''),
+        filhos: !!b.has_children,
+        raw: b,
+      });
+      // Não desce em banco de dados embutido (tarefas do cliente).
+      if (b.has_children && b.type !== 'child_database' && b.type !== 'child_page') {
+        out.push(...(await blocosDaPagina(b.id, nivel + 1)));
+      }
+    }
+    cursor = r.has_more ? r.next_cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+const ehTitulo = (b: Bloco) => /^heading_[123]$/.test(b.type);
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+function acharTitulo(blocos: Bloco[], re: RegExp): number {
+  return blocos.findIndex((b) => ehTitulo(b) && re.test(norm(b.texto)));
+}
+
+/** Blocos de texto logo abaixo do título, no mesmo pai, até o próximo título/divisor/caixa. */
+function corpoDaSecao(blocos: Bloco[], i: number): Bloco[] {
+  const t = blocos[i];
+  const out: Bloco[] = [];
+  for (let k = i + 1; k < blocos.length; k++) {
+    const b = blocos[k];
+    if (b.pai !== t.pai) {
+      // filho de um bloco do corpo (ex.: lista aninhada) vai junto com o pai, que já está na lista
+      if (out.some((o) => o.id.replace(/-/g, '') === b.pai)) continue;
+      break;
+    }
+    if (ehTitulo(b) || b.type === 'divider' || b.type === 'callout' || b.type === 'child_database') break;
+    if (!['paragraph', 'bulleted_list_item', 'numbered_list_item', 'quote', 'to_do'].includes(b.type)) break;
+    out.push(b);
+  }
+  return out;
+}
+
+/** Texto → blocos do Notion. Parágrafo com todas as linhas começando em "- " vira lista. */
+function paraBlocos(texto: string): any[] {
+  const rt = (s: string) => {
+    const partes: any[] = [];
+    for (let i = 0; i < s.length; i += 1900) partes.push({ type: 'text', text: { content: s.slice(i, i + 1900) } });
+    return partes.length ? partes : [{ type: 'text', text: { content: '' } }];
+  };
+  const out: any[] = [];
+  for (const chunk of texto.replace(/\r/g, '').split(/\n{2,}/)) {
+    const linhas = chunk.split('\n').filter((l) => l.trim() !== '');
+    if (!linhas.length) continue;
+    if (linhas.every((l) => /^\s*[-•]\s+/.test(l))) {
+      for (const l of linhas) {
+        out.push({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: rt(l.replace(/^\s*[-•]\s+/, '')) } });
+      }
+    } else {
+      out.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(linhas.join('\n')) } });
+    }
+  }
+  return out;
+}
+
+async function apagar(bs: Bloco[]) {
+  for (const b of bs) {
+    try {
+      await notion.blocks.delete({ block_id: b.id });
+    } catch (e: any) {
+      console.warn('[producao-notion] apagar', b.id, e?.message);
+    }
+  }
+}
+
+/** Insere os blocos logo depois de `depoisDe`, dentro de `pai` (em lotes de 90, mantendo a ordem). */
+async function inserirDepois(pai: string, depoisDe: string, blocos: any[]) {
+  let ancora = depoisDe;
+  for (let i = 0; i < blocos.length; i += 90) {
+    const r: any = await notion.blocks.children.append({ block_id: pai, after: ancora, children: blocos.slice(i, i + 90) } as any);
+    const novos = r.results as any[];
+    if (novos.length) ancora = novos[novos.length - 1].id;
+  }
+}
+
+async function trocarSecao(paginaId: string, blocos: Bloco[], re: RegExp, texto: string): Promise<boolean> {
+  const i = acharTitulo(blocos, re);
+  if (i < 0) return false;
+  const t = blocos[i];
+  await apagar(corpoDaSecao(blocos, i));
+  await inserirDepois(t.pai || paginaId, t.id, paraBlocos(texto));
+  return true;
+}
+
+/** Caixa (callout) logo abaixo do título: o texto passa a morar no próprio callout, filhos saem. */
+async function trocarCaixa(blocos: Bloco[], re: RegExp, texto: string): Promise<boolean> {
+  const i = acharTitulo(blocos, re);
+  if (i < 0) return false;
+  const t = blocos[i];
+  const caixa = blocos.slice(i + 1).find((b) => b.pai === t.pai);
+  if (!caixa || caixa.type !== 'callout') return false;
+  const filhos = blocos.filter((b) => b.pai === caixa.id.replace(/-/g, ''));
+  await apagar(filhos);
+  if (paraBlocos(texto).some((b) => b.type === 'bulleted_list_item')) {
+    await notion.blocks.update({ block_id: caixa.id, callout: { rich_text: [] } } as any);
+    await notion.blocks.children.append({ block_id: caixa.id, children: paraBlocos(texto) } as any);
+  } else {
+    await notion.blocks.update({
+      block_id: caixa.id,
+      callout: { rich_text: [{ type: 'text', text: { content: texto.slice(0, 1900) } }] },
+    } as any);
+  }
+  return true;
+}
+
+/** Seção que não existe no template: cria título + texto no fim da aba onde mora o Briefing/Ideia. */
+async function criarSecao(paginaId: string, blocos: Bloco[], titulo: string, texto: string): Promise<boolean> {
+  const ref = acharTitulo(blocos, /briefing do post|ideia do post/);
+  const pai = ref >= 0 ? blocos[ref].pai : '';
+  const alvo = pai && pai !== paginaId.replace(/-/g, '') ? pai : paginaId;
+  await notion.blocks.children.append({
+    block_id: alvo,
+    children: [
+      { object: 'block', type: 'heading_3', heading_3: { rich_text: [{ type: 'text', text: { content: titulo } }] } },
+      ...paraBlocos(texto),
+    ],
+  } as any);
+  return true;
+}
+
+const RE: Record<Exclude<Campo, 'titulo'>, RegExp> = {
+  ideia: /^ideia do post/,
+  porque: /^por que acreditamos/,
+  briefing: /^briefing do post/,
+  copy: /^(roteiro do reel|roteiro|copy para (o )?carrossel|copy do carrossel|copy)$/,
+  legenda: /^legenda$/,
+  info: /^informacoes que precisamos/,
+  mat: /^materiais que precisamos/,
+};
+
+/** Escreve no Notion os campos que mudaram. Devolve os campos escritos e os que não acharam lugar. */
+export async function sincronizarPostNoNotion(l: Linha): Promise<{ escritos: Campo[]; sem_lugar: Campo[]; hash: Record<string, string> }> {
+  const paginaId = limpaId(l.post_id);
+  const antigo = l.notion_hash ?? {};
+  const novo: Record<string, string> = { ...antigo };
+  const pautaOk = l.status_pauta === 'aprovada';
+  const copyOk = l.status_copy === 'aprovada';
+  const campos: Campo[] = [];
+  const valor = (c: Campo) => String((l as any)[c] ?? '').trim();
+  for (const c of [...(pautaOk ? PAUTA : []), ...(copyOk ? COPY : []), 'titulo' as const]) {
+    const v = valor(c);
+    if (!v) continue;
+    if (antigo[c] === hash(v)) continue;
+    campos.push(c);
+  }
+  const escritos: Campo[] = [];
+  const semLugar: Campo[] = [];
+  if (!campos.length) return { escritos, sem_lugar: semLugar, hash: novo };
+
+  if (campos.includes('titulo')) {
+    await notion.pages.update({
+      page_id: paginaId,
+      properties: { Título: { title: [{ type: 'text', text: { content: valor('titulo') } }] } },
+    } as any);
+    escritos.push('titulo');
+    novo.titulo = hash(valor('titulo'));
+  }
+
+  for (const c of campos) {
+    if (c === 'titulo') continue;
+    // Relê a árvore a cada seção: apagar/inserir muda os vizinhos.
+    const blocos = await blocosDaPagina(paginaId);
+    const v = valor(c);
+    let ok = false;
+    if (c === 'info' || c === 'mat') ok = await trocarCaixa(blocos, RE[c], v);
+    else ok = await trocarSecao(paginaId, blocos, RE[c], v);
+    if (!ok && (c === 'copy' || c === 'ideia' || c === 'porque' || c === 'briefing')) {
+      const titulo =
+        c === 'copy'
+          ? /reel/i.test(l.formato ?? '') ? 'Roteiro do Reel' : 'Copy para carrossel'
+          : c === 'ideia' ? 'Ideia do Post' : c === 'porque' ? 'Por que acreditamos nesse post' : 'Briefing do Post';
+      ok = await criarSecao(paginaId, blocos, titulo, v);
+    }
+    if (ok) {
+      escritos.push(c);
+      novo[c] = hash(v);
+    } else semLugar.push(c);
+  }
+  return { escritos, sem_lugar: semLugar, hash: novo };
+}
+
+/** Roda a fila: posts com mudança ainda não escrita no Notion. */
+export async function rodarFilaProducao(limite = 15): Promise<{ feitos: number; erros: number; detalhes: any[] }> {
+  const sb = await supabaseAdmin();
+  const { data, error } = await sb
+    .from('producao_posts')
+    .select('*')
+    .is('notion_em', null)
+    .order('atualizado_em', { ascending: true })
+    .limit(limite);
+  if (error) throw error;
+  const detalhes: any[] = [];
+  let feitos = 0;
+  let erros = 0;
+  for (const l of (data ?? []) as Linha[]) {
+    try {
+      const r = await sincronizarPostNoNotion(l);
+      await sb
+        .from('producao_posts')
+        .update({ notion_em: new Date().toISOString(), notion_hash: r.hash, notion_erro: r.sem_lugar.length ? 'sem lugar: ' + r.sem_lugar.join(', ') : null })
+        .eq('post_id', l.post_id);
+      detalhes.push({ post: l.post_id, ...r, hash: undefined });
+      feitos++;
+    } catch (e: any) {
+      erros++;
+      await sb.from('producao_posts').update({ notion_em: new Date().toISOString(), notion_erro: String(e?.message ?? e).slice(0, 500) }).eq('post_id', l.post_id);
+      detalhes.push({ post: l.post_id, erro: e?.message });
+    }
+  }
+  return { feitos, erros, detalhes };
+}
+
+/** Pra conferir antes de escrever: as seções que o template do post tem. */
+export async function mapaDoPost(postId: string) {
+  const blocos = await blocosDaPagina(limpaId(postId));
+  return blocos.map((b) => ({ id: b.id.slice(0, 8), tipo: b.type, pai: b.pai.slice(0, 8), filhos: b.filhos, texto: b.texto.slice(0, 60) }));
+}
