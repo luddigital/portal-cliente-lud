@@ -109,14 +109,19 @@ function paraBlocos(texto: string): any[] {
   const out: any[] = [];
   for (const chunk of texto.replace(/\r/g, '').split(/\n{2,}/)) {
     const linhas = chunk.split('\n').filter((l) => l.trim() !== '');
-    if (!linhas.length) continue;
-    if (linhas.every((l) => /^\s*[-•]\s+/.test(l))) {
-      for (const l of linhas) {
+    // Linhas de texto seguidas viram um parágrafo; linhas com "- " viram itens de lista.
+    let texto: string[] = [];
+    const fecha = () => {
+      if (texto.length) out.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(texto.join('\n')) } });
+      texto = [];
+    };
+    for (const l of linhas) {
+      if (/^\s*[-•]\s+/.test(l)) {
+        fecha();
         out.push({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: rt(l.replace(/^\s*[-•]\s+/, '')) } });
-      }
-    } else {
-      out.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(linhas.join('\n')) } });
+      } else texto.push(l);
     }
+    fecha();
   }
   return out;
 }
