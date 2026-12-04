@@ -310,7 +310,9 @@ export default async function PostDetalhePage({
   }
 
   const isStory = post.formatoTipo === 'story';
-  const etapaLabel = tarefaTitulo ?? (isStory ? 'Direcionamento de Stories' : 'Aprovação');
+  const etapaLabel =
+    tarefaTitulo ??
+    (post.status === 'Postado' ? 'Postado' : podeVerInterno ? (isStory ? 'Direcionamento de Stories' : 'Aprovação') : 'Em produção');
   const modo = modoDoPost(tarefaTitulo);
   // `voltar` vem do popup (página do projeto, aprovações…); só caminho interno.
   const voltarInterno =
@@ -328,28 +330,9 @@ export default async function PostDetalhePage({
         ? `/etapa/${searchParams.from}`
         : '/');
 
-  // Cliente só vê o post quando ele está liberado pra ele: tem uma tarefa do
-  // cliente aberta e pronta (Aprovação, Materiais…) ou o post já foi postado.
-  // Antes disso o post ainda está com a equipe e comentário ali não chega em ninguém.
+  // Cliente vê qualquer post do calendário (pediu pra conferir a semana, em especial as automações).
+  // Sem tarefa aberta pra ele, a página só mostra o post e avisa que não precisa fazer nada.
   if (!podeVerInterno) {
-    const liberadaPraCliente =
-      post.status === 'Postado' || !!(await findTarefaClienteProntaDoPost(post.id).catch(() => null));
-    if (!liberadaPraCliente) {
-      return (
-        <main className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-          <span className="text-[40px]" aria-hidden="true">
-            🛠️
-          </span>
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Esse post ainda está com a gente</h1>
-          <p className="text-[14.5px] leading-relaxed text-t2">
-            A equipe ainda está produzindo. Quando ele estiver pronto pra você ver, a gente avisa no grupo do WhatsApp.
-          </p>
-          <a href={voltarPara} className="rounded-full bg-ink px-5 py-2 text-[13.5px] font-bold text-white hover:opacity-90">
-            Voltar
-          </a>
-        </main>
-      );
-    }
     await registrarVisualizacao(post.id, tarefaId, session.email);
   }
 
@@ -557,8 +540,8 @@ export default async function PostDetalhePage({
                       Nada pra aprovar aqui por enquanto
                     </div>
                     <p className="mt-1.5 text-[13px] leading-[1.6] text-t2">
-                      Este post ainda não está numa etapa de aprovação de vocês.
-                      Não precisa enviar nada agora — quando for a sua vez de
+                      Este post ainda está em produção com a gente.
+                      Não precisa enviar nada agora. Quando for a sua vez de
                       aprovar ou pedir ajuste, os botões aparecem aqui
                       automaticamente. 🙌
                     </p>
