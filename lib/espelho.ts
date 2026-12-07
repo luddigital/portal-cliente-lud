@@ -89,8 +89,11 @@ export async function gravarPaginas(base: Base, paginas: any[]): Promise<void> {
   const linhas = paginas.filter((p) => p?.object === 'page' && p.properties).map((p) => linhaDaPagina(base, p));
   if (!linhas.length) return;
   const sb = await supabaseAdmin();
-  for (let i = 0; i < linhas.length; i += 200) {
-    const { error } = await sb.from('notion_espelho').upsert(linhas.slice(i, i + 200), { onConflict: 'id' });
+  // Lotes pequenos: lote grande de páginas estourava o tempo limite do banco.
+  for (let i = 0; i < linhas.length; i += 25) {
+    const lote = linhas.slice(i, i + 25);
+    let { error } = await sb.from('notion_espelho').upsert(lote, { onConflict: 'id' });
+    if (error && /timeout/i.test(error.message)) ({ error } = await sb.from('notion_espelho').upsert(lote, { onConflict: 'id' }));
     if (error) throw new Error(`espelho upsert: ${error.message}`);
   }
 }
@@ -202,8 +205,10 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
     if (j && typeof j === 'object') fat = j;
   } catch {}
   let lidos = 0;
+  let erro: string | null = null;
   await Promise.all(
     FATIAS.map(async (fatia, i) => {
+     try {
       let cursor = fat[i] ?? undefined;
       if (cursor === 'fim') return;
       while (Date.now() < ateMs) {
@@ -220,8 +225,12 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
         fat[i] = cursor ?? 'fim';
         if (cursor === 'fim') return;
       }
+     } catch (e: any) {
+      erro = e?.message ?? 'erro';
+     }
     }),
   );
+  if (erro) console.warn('[espelho] carga:', erro);
   const terminou = FATIAS.every((_, i) => fat[i] === 'fim');
   await salvarEstado(base, { carga_cursor: JSON.stringify(fat), carga_completa: terminou });
   return { lidos, terminou };
