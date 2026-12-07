@@ -31,6 +31,8 @@ export function CalendarioGeral({
   const [mes, setMes] = useState(meses[0]);
   const [cli, setCli] = useState('todos');
   const [previa, setPrevia] = useState<string | null>(null);
+  // Cartão do hover: etapa atual do post (Status Geral do Notion) sem precisar abrir.
+  const [hover, setHover] = useState<{ p: PostCalendario; x: number; y: number } | null>(null);
 
   const porId = useMemo(() => new Map(clientes.map((c) => [semTraco(c.projetoId), c])), [clientes]);
   const doMes = useMemo(
@@ -111,8 +113,16 @@ export function CalendarioGeral({
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => setPrevia(p.id)}
-                      title={`${c?.handle ?? ''} · ${p.titulo} · ${rotulo}`}
+                      onClick={() => {
+                        setHover(null);
+                        setPrevia(p.id);
+                      }}
+                      onMouseEnter={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        setHover({ p, x: Math.min(r.left, window.innerWidth - 300), y: r.bottom + 6 });
+                      }}
+                      onMouseLeave={() => setHover(null)}
+                      aria-label={`${c?.handle ?? ''} · ${p.titulo} · ${rotulo}`}
                       className="flex w-full min-w-0 items-center gap-1.5 rounded-[8px] px-1.5 py-1 text-left"
                       style={{ background: ST[st][0], color: ST[st][1] }}
                     >
@@ -142,6 +152,28 @@ export function CalendarioGeral({
           </span>
         ))}
       </div>
+      {hover &&
+        (() => {
+          const p = hover.p;
+          const c = porId.get(semTraco(p.projetoId));
+          const { rotulo, st } = statusDoPost(p);
+          const embaixo = hover.y + 170 < window.innerHeight;
+          return (
+            <div
+              className="pointer-events-none fixed z-50 flex w-[290px] flex-col gap-2 rounded-[14px] border border-[#E9E9EB] bg-white p-3 shadow-[0_8px_24px_rgba(17,17,19,.12)]"
+              style={embaixo ? { left: hover.x, top: hover.y } : { left: hover.x, bottom: window.innerHeight - hover.y + 40 }}
+            >
+              <span className="text-[12px] font-bold text-[#636369]">
+                {c?.handle} · {p.data.slice(8, 10)}/{p.data.slice(5, 7)}
+                {p.formatoNome ? ` · ${p.formatoNome}` : ''}
+              </span>
+              <b className="text-[13.5px] leading-snug">{p.titulo}</b>
+              <span className="self-start rounded-full px-2.5 py-[3px] text-[12px] font-bold" style={{ background: ST[st][0], color: ST[st][1] }}>
+                {rotulo}
+              </span>
+            </div>
+          );
+        })()}
       {previa && <PreviaPostModal postId={previa} fechar={() => setPrevia(null)} />}
     </section>
   );
