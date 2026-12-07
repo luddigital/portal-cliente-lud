@@ -45,8 +45,23 @@ function textoDe(rt: any[] | undefined): string {
   return Array.isArray(rt) ? rt.map((r) => r?.plain_text ?? '').join('') : '';
 }
 
+/**
+ * Fórmulas e rollups que o portal lê. As outras (dezenas, por página) só ocupavam
+ * espaço e deixavam a leitura lenta; continuam no Notion.
+ */
+const FORMULAS_USADAS = new Set([env.notion.taskProps.pronto, 'Status Geral', 'tipo', 'Status', 'Próxima Entrega', 'Próxima data']);
+
+function enxugar(props: Record<string, any>): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(props)) {
+    if ((v?.type === 'rollup' || v?.type === 'formula') && !FORMULAS_USADAS.has(k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 function linhaDaPagina(base: Base, pg: any) {
-  const props = pg.properties ?? {};
+  const props = enxugar(pg.properties ?? {});
   const titulo = textoDe((Object.values(props).find((p: any) => p?.type === 'title') as any)?.title);
   const status =
     (base === 'posts' ? props[env.notion.postProps.status] : props[env.notion.taskProps.status])?.status?.name ?? null;
