@@ -21,7 +21,7 @@ type Base = 'posts' | 'tarefas' | 'projetos' | 'clientes' | 'entregas' | 'acesso
 /** Bancos pequenos: copiados inteiros, com todas as propriedades. */
 const ENTREGAS_DB_ID = '2b5d04d2-3b4a-8032-998f-e9756de76cfe';
 export const BASES: Base[] = ['posts', 'tarefas', 'projetos', 'clientes', 'entregas', 'acessos', 'prestadores'];
-function idsDasBases(): Record<Base, string> {
+export function idsDasBases(): Record<Base, string> {
   return {
     posts: env.notion.postagensDbId,
     tarefas: env.notion.tarefasDbId,

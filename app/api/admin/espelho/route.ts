@@ -3,7 +3,7 @@ import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import { fetchDoNotion } from '@/lib/notionFetch';
-import { consultarNoEspelho, lerEstados, rodarEspelho } from '@/lib/espelho';
+import { consultarNoEspelho, idsDasBases, lerEstados, rodarEspelho } from '@/lib/espelho';
 import { supabaseAdmin } from '@/lib/supabase';
 import { semTarefasDePost } from '@/lib/notion';
 
@@ -64,6 +64,9 @@ export async function GET(req: Request) {
       'tarefas de arte abertas': semTarefasDePost({ database_id: T, filter: { and: [{ property: 'Tarefa', title: { contains: 'Arte' } }, ...['Concluído', 'Cancelado', 'Reprovado', 'Excluída'].map((s) => ({ property: env.notion.taskProps.status, status: { does_not_equal: s } }))] } }),
       'concluídas nos últimos 14 dias': semTarefasDePost({ database_id: T, filter: { and: [{ property: env.notion.taskProps.finalizada, date: { on_or_after: d(-14) } }, { property: 'Data Entrega', date: { on_or_after: d(-120) } }] } }),
     };
+    for (const b of ['projetos', 'clientes', 'entregas', 'acessos', 'prestadores'] as const) {
+      consultas[`banco ${b}`] = { database_id: idsDasBases()[b] };
+    }
     const pid = url.searchParams.get('post');
     if (pid) consultas['tarefas de um post'] = semTarefasDePost({ database_id: T, filter: { property: env.notion.taskProps.post, relation: { contains: pid } } });
     out.comparacao = {};
