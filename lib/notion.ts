@@ -6442,6 +6442,116 @@ export async function listarTarefasAbertasDeTodos(): Promise<TarefaDeTodos[]> {
 }
 
 // ---------------------------------------------------------------------------
+// Área de arte da equipe (/equipe/arte): tarefas de arte dos posts a partir de
+// um mês. Lê e escreve direto no Notion, então o histórico continua lá inteiro.
+// ---------------------------------------------------------------------------
+
+export type TarefaDeArte = {
+  id: string;
+  titulo: string;
+  status: string | null;
+  prazo: string | null;
+  pessoa: string | null;
+  pessoaId: string | null;
+  pessoaAvatar: string | null;
+  pronto: boolean;
+  postId: string;
+  postTitulo: string;
+  postData: string;
+  projetoId: string | null;
+};
+
+/** "Arte" e "Alteração | Arte" (não as aprovações de arte, que são do cliente/Lud.). */
+export function ehTarefaDeArte(titulo: string): boolean {
+  const t = titulo.trim().toLowerCase();
+  return /\barte\b/.test(t) && !/aprova/.test(t);
+}
+
+async function _listarTarefasDeArteUncached(desde: string): Promise<TarefaDeArte[]> {
+  // 1) Posts com data a partir de `desde` (título, data, projeto).
+  const posts = new Map<string, { titulo: string; data: string; projetoId: string | null }>();
+  let cursor: string | undefined;
+  do {
+    const r = await notion.databases.query({
+      database_id: env.notion.postagensDbId,
+      page_size: 100,
+      start_cursor: cursor,
+      filter: { property: env.notion.postProps.data, date: { on_or_after: desde } },
+    });
+    for (const p of r.results as any[]) {
+      const tp = Object.values(p.properties).find((x: any) => x.type === 'title') as any;
+      const data = getProp(p, env.notion.postProps.data)?.date?.start;
+      if (!data) continue;
+      posts.set(p.id, {
+        titulo: txt(tp?.title) || 'Post sem título',
+        data: data.slice(0, 10),
+        projetoId: ((getProp(p, env.notion.postProps.projeto)?.relation ?? [])[0]?.id as string) ?? null,
+      });
+    }
+    cursor = r.has_more ? r.next_cursor ?? undefined : undefined;
+  } while (cursor && posts.size < 3000);
+
+  // 2) Tarefas de arte abertas (qualquer prazo); fica só a dos posts acima.
+  const brutas: any[] = [];
+  cursor = undefined;
+  do {
+    const r = await notion.databases.query({
+      database_id: env.notion.tarefasDbId,
+      page_size: 100,
+      start_cursor: cursor,
+      filter: {
+        and: [
+          { property: 'Tarefa', title: { contains: 'Arte' } },
+          ...STATUS_TAREFA_FECHADOS.map((s) => ({
+            property: env.notion.taskProps.status,
+            status: { does_not_equal: s },
+          })),
+        ],
+      },
+    });
+    brutas.push(...(r.results as any[]));
+    cursor = r.has_more ? r.next_cursor ?? undefined : undefined;
+  } while (cursor && brutas.length < 2000);
+
+  const out: TarefaDeArte[] = [];
+  for (const t of brutas) {
+    const tt = Object.values(t.properties).find((x: any) => x.type === 'title') as any;
+    const titulo = (txt(tt?.title) || 'Tarefa').trim();
+    if (!ehTarefaDeArte(titulo)) continue;
+    const postId = ((getProp(t, env.notion.taskProps.post)?.relation ?? [])[0]?.id as string) ?? null;
+    const post = postId ? posts.get(postId) : undefined;
+    if (!postId || !post) continue;
+    const pessoa = getProp(t, 'Pessoa')?.people?.[0];
+    out.push({
+      id: t.id,
+      titulo,
+      status: getProp(t, env.notion.taskProps.status)?.status?.name ?? null,
+      prazo: dataEmSaoPaulo(getProp(t, 'Data Entrega')?.date?.start),
+      pessoa: pessoa?.name ?? null,
+      pessoaId: pessoa?.id ?? null,
+      pessoaAvatar: pessoa?.avatar_url ?? null,
+      pronto: formulaVerdadeira(getProp(t, env.notion.taskProps.pronto)),
+      postId,
+      postTitulo: post.titulo,
+      postData: post.data,
+      projetoId: post.projetoId ?? (((getProp(t, 'Projeto')?.relation ?? [])[0]?.id as string) ?? null),
+    });
+  }
+  return out.sort((a, b) => (a.prazo ?? '9').localeCompare(b.prazo ?? '9') || a.postData.localeCompare(b.postData));
+}
+
+const _listarTarefasDeArteCached = unstable_cache(_listarTarefasDeArteUncached, ['tarefas-de-arte-v1'], {
+  revalidate: 60,
+  tags: [TAG_TAREFAS],
+});
+
+export async function listarTarefasDeArte(desde: string): Promise<TarefaDeArte[]> {
+  const feitas = lerFeitasRecentes();
+  const ls = await _listarTarefasDeArteCached(desde);
+  return feitas.size ? ls.filter((t) => !feitas.has(t.id.replace(/-/g, ''))) : ls;
+}
+
+// ---------------------------------------------------------------------------
 // Página da tarefa (/admin/tarefas/[id])
 // ---------------------------------------------------------------------------
 
