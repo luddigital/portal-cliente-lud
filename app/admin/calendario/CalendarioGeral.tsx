@@ -1,0 +1,148 @@
+'use client';
+
+/**
+ * Calendário com os posts de todos os clientes (página Calendário), nos mesmos 3 meses da visão macro.
+ * Cada post mostra a foto do cliente e o título, com a cor do status; clicar abre a prévia.
+ */
+import { useMemo, useState } from 'react';
+import type { PostCalendario } from '@/lib/notion';
+import { PreviaPostModal } from '../aprovacoes/PreviaPostModal';
+import { ST, type St } from '../_ui/lud';
+import { statusDoPost } from '../projetos/[id]/statusPost';
+
+const NOME_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+const dow = (iso: string) => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
+const semTraco = (s: string) => s.replace(/-/g, '');
+
+export type ClienteCal = { projetoId: string; handle: string; foto: string | null };
+
+export function CalendarioGeral({
+  meses,
+  posts,
+  clientes,
+  hoje,
+}: {
+  meses: string[];
+  posts: PostCalendario[];
+  clientes: ClienteCal[];
+  hoje: string;
+}) {
+  const [mes, setMes] = useState(meses[0]);
+  const [cli, setCli] = useState('todos');
+  const [previa, setPrevia] = useState<string | null>(null);
+
+  const porId = useMemo(() => new Map(clientes.map((c) => [semTraco(c.projetoId), c])), [clientes]);
+  const doMes = useMemo(
+    () =>
+      posts
+        .filter((p) => p.data?.startsWith(mes) && (cli === 'todos' || semTraco(p.projetoId) === semTraco(cli)))
+        .sort((a, b) => a.data.localeCompare(b.data) || (porId.get(semTraco(a.projetoId))?.handle ?? '').localeCompare(porId.get(semTraco(b.projetoId))?.handle ?? '')),
+    [posts, mes, cli, porId],
+  );
+  const [ano, m] = mes.split('-').map(Number);
+  const nDias = new Date(Date.UTC(ano, m, 0)).getUTCDate();
+
+  const legenda: [St, string][] = [
+    ['ok', 'postado'],
+    ['info', 'programado ou conferir'],
+    ['cli', 'com o cliente'],
+    ['atr', 'em alteração'],
+    ['cheg', 'em produção'],
+  ];
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <b className="text-[16px]">Posts no calendário</b>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-[#E9E9EB] bg-white p-[3px]">
+            {meses.map((mm) => (
+              <button
+                key={mm}
+                type="button"
+                onClick={() => setMes(mm)}
+                className={`rounded-full px-3 py-1 text-[12.5px] font-bold capitalize ${mm === mes ? 'bg-[#111113] text-white' : 'text-[#636369] hover:bg-[#F4F4F5]'}`}
+              >
+                {NOME_MES[Number(mm.slice(5, 7)) - 1]}
+              </button>
+            ))}
+          </div>
+          <select
+            value={cli}
+            onChange={(e) => setCli(e.target.value)}
+            className="rounded-full border border-[#E9E9EB] bg-white px-3 py-1.5 text-[12.5px] font-bold"
+          >
+            <option value="todos">Todos os clientes</option>
+            {clientes.map((c) => (
+              <option key={c.projetoId} value={c.projetoId}>
+                {c.handle}
+              </option>
+            ))}
+          </select>
+          <span className="text-[12.5px] text-[#8A8A90]">{doMes.length} posts</span>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto rounded-[16px] border border-[#E9E9EB] bg-white p-3">
+        <div className="grid min-w-[900px] grid-cols-7 gap-1.5">
+          {DIAS.map((d) => (
+            <span key={d} className="px-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#8A8A90]">
+              {d}
+            </span>
+          ))}
+          {Array.from({ length: dow(`${mes}-01`) }, (_, i) => (
+            <span key={`v${i}`} />
+          ))}
+          {Array.from({ length: nDias }, (_, i) => {
+            const d = `${mes}-${String(i + 1).padStart(2, '0')}`;
+            const ehHoje = d === hoje;
+            const lista = doMes.filter((p) => p.data.slice(0, 10) === d);
+            return (
+              <div key={d} className={`flex min-h-[96px] min-w-0 flex-col gap-1 rounded-[10px] border p-1.5 ${ehHoje ? 'border-2 border-[#111113]' : 'border-[#EDEDEF]'}`}>
+                <b className="text-[11.5px] text-[#46464B]">
+                  {i + 1}
+                  {ehHoje && ' · HOJE'}
+                </b>
+                {lista.map((p) => {
+                  const c = porId.get(semTraco(p.projetoId));
+                  const { rotulo, st } = statusDoPost(p);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setPrevia(p.id)}
+                      title={`${c?.handle ?? ''} · ${p.titulo} · ${rotulo}`}
+                      className="flex w-full min-w-0 items-center gap-1.5 rounded-[8px] px-1.5 py-1 text-left"
+                      style={{ background: ST[st][0], color: ST[st][1] }}
+                    >
+                      {c?.foto ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={c.foto} alt="" className="h-4 w-4 shrink-0 rounded-full object-cover" />
+                      ) : (
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#111113] text-[8px] font-bold text-white">
+                          {(c?.handle ?? '?').replace(/^@/, '')[0]?.toUpperCase()}
+                        </span>
+                      )}
+                      <span className="truncate text-[11px] font-semibold leading-tight">{p.titulo}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-3.5 text-[12px] text-[#46464B]">
+        {legenda.map(([st, t]) => (
+          <span key={t} className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ background: ST[st][2] }} />
+            {t}
+          </span>
+        ))}
+      </div>
+      {previa && <PreviaPostModal postId={previa} fechar={() => setPrevia(null)} />}
+    </section>
+  );
+}

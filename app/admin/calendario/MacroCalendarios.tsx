@@ -1,5 +1,11 @@
 import Link from 'next/link';
 import { FASES, type Celula, type Fase } from '@/lib/macroCalendarios';
+import type { PostCalendario } from '@/lib/notion';
+import { CalendarioGeral } from './CalendarioGeral';
+
+/** Um lugar só pra agir: as tarefas daquele cliente, dos posts do mês, na fase que está travando. */
+const linkAgir = (projetoId: string, m: string, c?: Celula) =>
+  `/admin/tarefas?projeto=${projetoId}&mes=${m}${!c ? '' : !c.total ? '&fase=pauta' : c.gargalo ? `&fase=${c.gargalo}` : ''}`;
 
 /**
  * Visão macro dos calendários: este mês e os dois próximos, por cliente.
@@ -19,7 +25,7 @@ const SIT: Record<Celula['situacao'], { rot: string; bg: string; fg: string }> =
   pronto: { rot: 'Tudo agendado', bg: '#D8EDCF', fg: '#2E5520' },
 };
 
-export function MacroCalendarios({ meses, linhas, hoje }: { meses: string[]; linhas: LinhaMacro[]; hoje: string }) {
+export function MacroCalendarios({ meses, linhas, hoje, posts }: { meses: string[]; linhas: LinhaMacro[]; hoje: string; posts: PostCalendario[] }) {
   // Resumo de cada mês.
   const resumo = meses.map((m) => {
     const cs = linhas.map((l) => l.celulas[m]);
@@ -100,7 +106,7 @@ export function MacroCalendarios({ meses, linhas, hoje }: { meses: string[]; lin
                       {c.proxima.ate < hoje ? 'era até' : 'até'} {ddmm(c.proxima.ate)}
                     </span>
                   )}
-                  <Link href={`/admin/conteudo/${l.projetoId}?mes=${m}`} className="rounded-full border border-[#D6D6D9] bg-white px-3 py-[3px] text-[12px] font-bold hover:bg-[#F4F4F5]">
+                  <Link href={linkAgir(l.projetoId, m, c)} className="rounded-full border border-[#D6D6D9] bg-white px-3 py-[3px] text-[12px] font-bold hover:bg-[#F4F4F5]">
                     Abrir →
                   </Link>
                 </span>
@@ -110,6 +116,8 @@ export function MacroCalendarios({ meses, linhas, hoje }: { meses: string[]; lin
           {acoes.length > 12 && <span className="text-[12px] text-[#8A8A90]">+ {acoes.length - 12} na grade abaixo</span>}
         </section>
       )}
+
+      <CalendarioGeral meses={meses} posts={posts} clientes={linhas.map(({ projetoId, handle, foto }) => ({ projetoId, handle, foto }))} hoje={hoje} />
 
       {/* Grade cliente × mês */}
       <section className="flex flex-col gap-2">
@@ -130,7 +138,7 @@ export function MacroCalendarios({ meses, linhas, hoje }: { meses: string[]; lin
               {linhas.map((l) => (
                 <tr key={l.projetoId} className="border-b border-[#F2F2F4] align-top last:border-0">
                   <td className="px-4 py-3">
-                    <Link href={`/admin/conteudo/${l.projetoId}`} className="flex items-center gap-2 hover:underline">
+                    <Link href={`/admin/projetos/${l.projetoId}`} className="flex items-center gap-2 hover:underline">
                       <Avatar handle={l.handle} foto={l.foto} />
                       <b className="text-[13.5px]">{l.handle}</b>
                     </Link>
@@ -140,7 +148,7 @@ export function MacroCalendarios({ meses, linhas, hoje }: { meses: string[]; lin
                     const s = SIT[c.situacao];
                     return (
                       <td key={m} className="px-4 py-3">
-                        <Link href={`/admin/conteudo/${l.projetoId}?mes=${m}`} className="flex flex-col gap-1.5 rounded-[10px] p-1 -m-1 hover:bg-[#FAFAFA]">
+                        <Link href={linkAgir(l.projetoId, m, c)} className="flex flex-col gap-1.5 rounded-[10px] p-1 -m-1 hover:bg-[#FAFAFA]">
                           <span className="flex items-center gap-2">
                             <span className="rounded-full px-2 py-[2px] text-[11px] font-bold" style={{ background: s.bg, color: s.fg }}>
                               {s.rot}

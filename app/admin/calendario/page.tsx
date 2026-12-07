@@ -134,7 +134,12 @@ async function Macro() {
           🗓 Ver posts da semana
         </Link>
       </div>
-      <MacroCalendarios meses={meses} linhas={linhas} hoje={hoje} />
+      <MacroCalendarios
+        meses={meses}
+        linhas={linhas}
+        hoje={hoje}
+        posts={doFeed.filter((x) => linhas.some((l) => semTraco(l.projetoId) === semTraco(x.projetoId)))}
+      />
     </main>
   );
 }
