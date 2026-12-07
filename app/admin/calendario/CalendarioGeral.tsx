@@ -15,6 +15,20 @@ const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 const dow = (iso: string) => (new Date(iso + 'T12:00:00Z').getUTCDay() + 6) % 7;
 const semTraco = (s: string) => s.replace(/-/g, '');
 
+/** Prazo da etapa atual: emoji no post e frase no cartão do hover. */
+function prazoDaEtapa(p: PostCalendario, hoje: string): { emoji: string; texto: string } | null {
+  const prazo = p.tarefaAtualPrazo;
+  if (!prazo || p.etapa === 'publicado') return null;
+  const dia = (x: string) => Date.UTC(Number(x.slice(0, 4)), Number(x.slice(5, 7)) - 1, Number(x.slice(8, 10)));
+  const n = Math.round((dia(prazo) - dia(hoje)) / 86_400_000);
+  const dd = `${prazo.slice(8, 10)}/${prazo.slice(5, 7)}`;
+  if (n < 0) return { emoji: '🔴', texto: `atrasada ${-n} ${n === -1 ? 'dia' : 'dias'} (era ${dd})` };
+  if (n === 0) return { emoji: '🟠', texto: `vence hoje (${dd})` };
+  if (n === 1) return { emoji: '🟡', texto: `vence amanhã (${dd})` };
+  if (n <= 3) return { emoji: '🔜', texto: `vence em ${n} dias (${dd})` };
+  return { emoji: '', texto: `vence ${dd}` };
+}
+
 export type ClienteCal = { projetoId: string; handle: string; foto: string | null };
 
 export function CalendarioGeral({
@@ -134,6 +148,10 @@ export function CalendarioGeral({
                           {(c?.handle ?? '?').replace(/^@/, '')[0]?.toUpperCase()}
                         </span>
                       )}
+                      {(() => {
+                        const pz = prazoDaEtapa(p, hoje);
+                        return pz?.emoji ? <span className="shrink-0 text-[10px] leading-none">{pz.emoji}</span> : null;
+                      })()}
                       <span className="truncate text-[11px] font-semibold leading-tight">{p.titulo}</span>
                     </button>
                   );
@@ -145,6 +163,11 @@ export function CalendarioGeral({
       </div>
 
       <div className="flex flex-wrap gap-3.5 text-[12px] text-[#46464B]">
+        <span>🔴 atrasada</span>
+        <span>🟠 vence hoje</span>
+        <span>🟡 amanhã</span>
+        <span>🔜 em até 3 dias</span>
+        <span className="text-[#D6D6D9]">|</span>
         {legenda.map(([st, t]) => (
           <span key={t} className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full" style={{ background: ST[st][2] }} />
@@ -168,8 +191,18 @@ export function CalendarioGeral({
                 {p.formatoNome ? ` · ${p.formatoNome}` : ''}
               </span>
               <b className="text-[13.5px] leading-snug">{p.titulo}</b>
-              <span className="self-start rounded-full px-2.5 py-[3px] text-[12px] font-bold" style={{ background: ST[st][0], color: ST[st][1] }}>
-                {rotulo}
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full px-2.5 py-[3px] text-[12px] font-bold" style={{ background: ST[st][0], color: ST[st][1] }}>
+                  {rotulo}
+                </span>
+                {(() => {
+                  const pz = prazoDaEtapa(p, hoje);
+                  return pz ? (
+                    <span className="text-[12px] font-semibold text-[#46464B]">
+                      {pz.emoji} {pz.texto}
+                    </span>
+                  ) : null;
+                })()}
               </span>
             </div>
           );

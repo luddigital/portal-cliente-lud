@@ -2513,6 +2513,8 @@ export type PostCalendario = {
   etapa: EtapaPost;
   etapaLabel: string;
   tarefaAtualTitulo: string | null;
+  /** Prazo (Data Entrega) da tarefa atual do post, quando a etapa veio das tarefas. */
+  tarefaAtualPrazo?: string | null;
   demanda: string | null;
   statusGeral: string | null;
   icon: string | null;
@@ -2562,8 +2564,8 @@ function ajustarAgendado(p: { etapa: EtapaPost; data: string }): void {
  */
 async function getEtapaAtualPorPost(
   postIds: string[],
-): Promise<Map<string, { etapa: EtapaPost; titulo: string }>> {
-  const out = new Map<string, { etapa: EtapaPost; titulo: string }>();
+): Promise<Map<string, { etapa: EtapaPost; titulo: string; prazo: string | null }>> {
+  const out = new Map<string, { etapa: EtapaPost; titulo: string; prazo: string | null }>();
   if (postIds.length === 0) return out;
 
   // Notion limita filtros muito grandes — quebra em chunks de 50 posts.
@@ -2598,12 +2600,13 @@ async function getEtapaAtualPorPost(
         ) as any;
         const titulo = txt(titleProp?.title) || '';
         const etapa = tituloParaEtapa(titulo);
+        const prazo = ((getProp(tarefa, 'Data Entrega')?.date?.start as string | undefined) ?? '').slice(0, 10) || null;
         const postRel = getProp(tarefa, env.notion.taskProps.post)?.relation ?? [];
         for (const rel of postRel) {
           if (!chunk.includes(rel.id)) continue;
           const atual = out.get(rel.id);
           if (!atual || PRIORIDADE_ETAPA[etapa] > PRIORIDADE_ETAPA[atual.etapa]) {
-            out.set(rel.id, { etapa, titulo });
+            out.set(rel.id, { etapa, titulo, prazo });
           }
         }
       }
@@ -2860,6 +2863,7 @@ async function listPostsDoMesUncached(
       const ativa = etapaPorPost.get(p.id);
       p.etapa = ativa?.etapa ?? 'rascunho';
       p.tarefaAtualTitulo = ativa?.titulo ?? null;
+      p.tarefaAtualPrazo = ativa?.prazo ?? null;
       ajustarAgendado(p);
     }
     const info = ETAPA_INFO[p.etapa];
@@ -2987,6 +2991,7 @@ async function listPostsNoIntervaloUncached(
       const ativa = etapaPorPost.get(p.id);
       p.etapa = ativa?.etapa ?? 'rascunho';
       p.tarefaAtualTitulo = ativa?.titulo ?? null;
+      p.tarefaAtualPrazo = ativa?.prazo ?? null;
       ajustarAgendado(p);
     }
     const info = ETAPA_INFO[p.etapa];
@@ -2999,7 +3004,7 @@ async function listPostsNoIntervaloUncached(
 
 const _listPostsNoIntervaloCached = cacheComReserva(
   medido('posts do período', listPostsNoIntervaloUncached),
-  ['posts-intervalo-v4-agendado'],
+  ['posts-intervalo-v5-prazo'],
   { revalidate: 300, tags: [TAG_POSTS] },
 );
 
