@@ -156,7 +156,8 @@ async function Lista({ pessoa, projeto, mes, fase }: { pessoa?: string; projeto?
     })(),
   }));
 
-  const lista = <TarefasNotion tarefas={linhas} hoje={hoje} pessoaInicial={pessoa} />;
+  const filtrado = !!(mes || fase);
+  const lista = <TarefasNotion tarefas={linhas} hoje={hoje} pessoaInicial={pessoa ?? (filtrado ? 'todas' : undefined)} limparFiltros={filtrado} />;
   if (!mes && !fase) return lista;
 
   // Cabeçalho do filtro: o que está aberto, e onde agir quando a etapa é feita fora do portal.

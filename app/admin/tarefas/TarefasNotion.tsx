@@ -69,7 +69,7 @@ const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const BOTAO_CONCLUIR = 'inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[#2E7D4F] bg-[#2E7D4F] px-3 py-[3px] text-[11.5px] font-bold text-white hover:bg-[#256A42]';
 const BOTAO = 'inline-flex w-[136px] items-center justify-center whitespace-nowrap rounded-full border border-[#D6D6D9] bg-white py-[5px] text-[12px] font-bold text-[#111113] hover:bg-[#F4F4F5]';
 
-export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { tarefas: LinhaTarefa[]; hoje: string; pessoaInicial?: string }) {
+export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial, limparFiltros }: { tarefas: LinhaTarefa[]; hoje: string; pessoaInicial?: string; limparFiltros?: boolean }) {
   const router = useRouter();
   // Concluídas nesta tela: continuam contando pros grupos e pra ordem (a linha some,
   // mas o grupo não desmonta nem vira "Outras" enquanto você vai dando os checks).
@@ -119,6 +119,13 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial }: { ta
   const [soProntas, setSoProntas] = useGuardado('tarefas-liberadas', false);
   const [cliente, setCliente] = useGuardado<string | null>('tarefas-cliente', null);
   const [etapaF, setEtapaF] = useGuardado<string | null>('tarefas-etapa', null);
+  // Vindo do Calendário (lista já filtrada por cliente, mês e fase): tira cliente e etapa guardados de outra visita.
+  useEffect(() => {
+    if (!limparFiltros) return;
+    setCliente(null);
+    setEtapaF(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [limparFiltros]);
   const [ordem, setOrdem] = useGuardado<Ordem>('tarefas-ordem', 'data');
   const [agrupar, setAgrupar] = useGuardado<Agrupar>('tarefas-agrupar', 'pessoa');
   const [inverter, setInverter] = useGuardado('tarefas-inverter', false);
