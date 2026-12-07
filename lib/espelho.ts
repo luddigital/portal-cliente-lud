@@ -137,6 +137,9 @@ export async function gravarPaginas(base: Base, paginas: any[]): Promise<void> {
 /** Depois que o portal grava no Notion: copia a página que voltou (sem esperar o minuto). */
 export async function espelharDepoisDeGravar(pagina: any): Promise<void> {
   try {
+    // Cópia desligada: não mexe no banco (nem atrasa quem gravou).
+    const est = await estadoRapido();
+    if (!est || !Object.values(est).some((e: any) => e?.ligado)) return;
     const dbId = pagina?.parent?.database_id;
     const base = baseDoBanco(dbId);
     if (!base) return;
@@ -663,9 +666,11 @@ export async function paginaNoEspelho(pageId: string): Promise<any | null> {
 }
 
 /** Um ciclo do cron: carga inicial (50 s por vez) ou incremental. */
-export async function rodarEspelho(segundos = 50) {
+export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
   const fim = Date.now() + segundos * 1000;
   const est = await lerEstados();
+  // Pausada enquanto a cópia estiver desligada (o banco precisa de folga).
+  if (!mesmoDesligada && !Object.values(est).some((e: any) => e?.ligado)) return { pausada: true };
   const out: Record<string, unknown> = {};
   await Promise.all(
     BASES.map(async (base) => {

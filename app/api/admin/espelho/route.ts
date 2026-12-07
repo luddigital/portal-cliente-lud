@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     await sb.from('notion_espelho_estado').update({ ligado: body.ligar }).in('base', body.bases ?? ['posts', 'tarefas', 'projetos', 'clientes', 'entregas', 'acessos', 'prestadores']);
   }
   if (body?.rodar) {
-    return NextResponse.json(await rodarEspelho(Math.min(Number(body.segundos) || 50, 270)));
+    return NextResponse.json(await rodarEspelho(Math.min(Number(body.segundos) || 50, 270), true));
   }
   return NextResponse.json({ ok: true, estados: await lerEstados() });
 }
