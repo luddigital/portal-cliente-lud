@@ -5,6 +5,7 @@ import { unstable_cache, revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { env } from './env';
 import { lerProjetosOcultosDoCliente } from './supabase';
+import { consultarNoEspelho, espelharDepoisDeGravar, paginaNoEspelho } from './espelho';
 import {
   ehPostDoPortal,
   ehTarefaDoPortal,
@@ -277,12 +278,18 @@ const notion = {
   ..._notionRaw,
   databases: {
     ..._notionRaw.databases,
-    query: ((args: any) =>
-      comRetry(
-        () => _notionRaw.databases.query(semTarefasDePost(args)).then(semTarefasDeEntrega),
+    // Postagens e Tarefas: responde pela cópia no Supabase (lib/espelho.ts) quando ela
+    // está pronta; senão (ou se o filtro tiver algo que a cópia não sabe), Notion como antes.
+    query: (async (args: any) => {
+      const a = semTarefasDePost(args);
+      const doEspelho = await consultarNoEspelho(a).catch(() => null);
+      if (doEspelho) return semTarefasDeEntrega(doEspelho);
+      return comRetry(
+        () => _notionRaw.databases.query(a).then(semTarefasDeEntrega),
         4,
         `query ${nomeDaBase(args?.database_id)}${args?.start_cursor ? ' (próxima página)' : ''}`,
-      )) as typeof _notionRaw.databases.query,
+      );
+    }) as typeof _notionRaw.databases.query,
     retrieve: ((args: any) =>
       comRetry(() =>
         _notionRaw.databases.retrieve(args),
@@ -292,10 +299,22 @@ const notion = {
   },
   pages: {
     ..._notionRaw.pages,
-    retrieve: ((args: any) =>
-      comRetry(() => _notionRaw.pages.retrieve(args), 4, 'página')) as typeof _notionRaw.pages.retrieve,
-    update: _notionRaw.pages.update.bind(_notionRaw.pages),
-    create: _notionRaw.pages.create.bind(_notionRaw.pages),
+    retrieve: (async (args: any) => {
+      const doEspelho = args?.page_id ? await paginaNoEspelho(args.page_id) : null;
+      if (doEspelho) return doEspelho;
+      return comRetry(() => _notionRaw.pages.retrieve(args), 4, 'página');
+    }) as typeof _notionRaw.pages.retrieve,
+    // Gravou no Notion: atualiza a cópia na hora (sem esperar a sincronização do minuto).
+    update: (async (args: any) => {
+      const pg = await _notionRaw.pages.update(args);
+      await espelharDepoisDeGravar(pg);
+      return pg;
+    }) as typeof _notionRaw.pages.update,
+    create: (async (args: any) => {
+      const pg = await _notionRaw.pages.create(args);
+      await espelharDepoisDeGravar(pg);
+      return pg;
+    }) as typeof _notionRaw.pages.create,
   },
   blocks: {
     ..._notionRaw.blocks,

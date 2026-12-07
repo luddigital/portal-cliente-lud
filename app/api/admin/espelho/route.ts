@@ -1,0 +1,102 @@
+import { NextResponse } from 'next/server';
+import { Client } from '@notionhq/client';
+import { getSession } from '@/lib/auth';
+import { env } from '@/lib/env';
+import { fetchDoNotion } from '@/lib/notionFetch';
+import { consultarNoEspelho, lerEstados, rodarEspelho } from '@/lib/espelho';
+import { supabaseAdmin } from '@/lib/supabase';
+import { semTarefasDePost } from '@/lib/notion';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
+
+const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+
+async function todasNotion(args: any): Promise<string[]> {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const r: any = await notion.databases.query({ ...args, start_cursor: cursor, page_size: 100 });
+    ids.push(...r.results.map((p: any) => p.id));
+    cursor = r.has_more ? r.next_cursor ?? undefined : undefined;
+  } while (cursor);
+  return ids;
+}
+
+async function todasEspelho(args: any): Promise<string[] | null> {
+  const ids: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const r: any = await consultarNoEspelho({ ...args, start_cursor: cursor, page_size: 100 }, true);
+    if (!r) return null;
+    ids.push(...r.results.map((p: any) => p.id));
+    cursor = r.has_more ? r.next_cursor ?? undefined : undefined;
+  } while (cursor);
+  return ids;
+}
+
+/**
+ * GET: situação da cópia. ?comparar=1 roda as consultas principais do portal
+ * no Notion e na cópia e mostra as diferenças. POST {ligar: true|false} liga/desliga.
+ */
+export async function GET(req: Request) {
+  const session = await getSession();
+  if (!session || !env.auth.adminEmails.includes(session.email.trim().toLowerCase())) {
+    return NextResponse.json({ error: 'sem permissão' }, { status: 403 });
+  }
+  const url = new URL(req.url);
+  const sb = await supabaseAdmin();
+  const [estados, nPosts, nTarefas] = await Promise.all([
+    lerEstados(),
+    sb.from('notion_espelho').select('id', { count: 'exact', head: true }).eq('base', 'posts'),
+    sb.from('notion_espelho').select('id', { count: 'exact', head: true }).eq('base', 'tarefas'),
+  ]);
+  const out: any = { estados, copiados: { posts: nPosts.count, tarefas: nTarefas.count } };
+  if (url.searchParams.get('comparar')) {
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+    const d = (n: number) => new Date(Date.parse(`${hoje}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const P = env.notion.postagensDbId;
+    const T = env.notion.tarefasDbId;
+    const consultas: Record<string, any> = {
+      'posts do período': { database_id: P, filter: { and: [{ property: env.notion.postProps.data, date: { on_or_after: d(-30) } }, { property: env.notion.postProps.data, date: { on_or_before: d(60) } }] }, sorts: [{ property: env.notion.postProps.data, direction: 'ascending' }] },
+      'tarefas abertas (dashboard)': semTarefasDePost({ database_id: T, filter: { and: [{ property: 'Data Entrega', date: { on_or_after: d(-90) } }, { property: 'Data Entrega', date: { on_or_before: `${d(31)}T23:59:59-03:00` } }, ...['Concluído', 'Cancelado', 'Reprovado', 'Excluída'].map((s) => ({ property: env.notion.taskProps.status, status: { does_not_equal: s } }))] } }),
+      'tarefas de arte abertas': semTarefasDePost({ database_id: T, filter: { and: [{ property: 'Tarefa', title: { contains: 'Arte' } }, ...['Concluído', 'Cancelado', 'Reprovado', 'Excluída'].map((s) => ({ property: env.notion.taskProps.status, status: { does_not_equal: s } }))] } }),
+      'concluídas nos últimos 14 dias': semTarefasDePost({ database_id: T, filter: { and: [{ property: env.notion.taskProps.finalizada, date: { on_or_after: d(-14) } }, { property: 'Data Entrega', date: { on_or_after: d(-120) } }] } }),
+    };
+    const pid = url.searchParams.get('post');
+    if (pid) consultas['tarefas de um post'] = semTarefasDePost({ database_id: T, filter: { property: env.notion.taskProps.post, relation: { contains: pid } } });
+    out.comparacao = {};
+    for (const [nome, args] of Object.entries(consultas)) {
+      const t0 = Date.now();
+      const [a, b] = await Promise.all([todasNotion(args), todasEspelho(args)]);
+      if (!b) {
+        out.comparacao[nome] = { notion: a.length, espelho: 'não respondeu' };
+        continue;
+      }
+      const sa = new Set(a);
+      const sbb = new Set(b);
+      const faltam = a.filter((x) => !sbb.has(x));
+      const sobram = b.filter((x) => !sa.has(x));
+      const ordemIgual = faltam.length === 0 && sobram.length === 0 && a.every((x, i) => x === b[i]);
+      out.comparacao[nome] = { notion: a.length, espelho: b.length, faltam: faltam.slice(0, 10), sobram: sobram.slice(0, 10), ordemIgual, ms: Date.now() - t0 };
+    }
+  }
+  return NextResponse.json(out);
+}
+
+export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session || !env.auth.adminEmails.includes(session.email.trim().toLowerCase())) {
+    return NextResponse.json({ error: 'sem permissão' }, { status: 403 });
+  }
+  const body = await req.json().catch(() => ({}));
+  const sb = await supabaseAdmin();
+  if (typeof body?.ligar === 'boolean') {
+    await sb.from('notion_espelho_estado').update({ ligado: body.ligar }).in('base', ['posts', 'tarefas']);
+  }
+  if (body?.rodar) {
+    return NextResponse.json(await rodarEspelho());
+  }
+  return NextResponse.json({ ok: true, estados: await lerEstados() });
+}
