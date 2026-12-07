@@ -5,7 +5,7 @@ import { unstable_cache, revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { env } from './env';
 import { lerProjetosOcultosDoCliente } from './supabase';
-import { consultarNoEspelho, espelharDepoisDeGravar, paginaNoEspelho } from './espelho';
+import { consultarNoEspelho, conteudoMudouPorBloco, espelharDepoisDeGravar, filhosNoEspelho, paginaNoEspelho } from './espelho';
 import {
   ehPostDoPortal,
   ehTarefaDoPortal,
@@ -320,12 +320,28 @@ const notion = {
     ..._notionRaw.blocks,
     children: {
       ..._notionRaw.blocks.children,
-      list: ((args: any) =>
-        comRetry(() => _notionRaw.blocks.children.list(args), 4, 'blocos')) as typeof _notionRaw.blocks.children.list,
-      append: _notionRaw.blocks.children.append.bind(_notionRaw.blocks.children),
+      // Conteúdo das páginas: pela cópia quando ela tem (lib/espelho.ts), senão Notion.
+      list: (async (args: any) => {
+        const doEspelho = await filhosNoEspelho(args);
+        if (doEspelho) return doEspelho;
+        return comRetry(() => _notionRaw.blocks.children.list(args), 4, 'blocos');
+      }) as typeof _notionRaw.blocks.children.list,
+      append: (async (args: any) => {
+        const r = await _notionRaw.blocks.children.append(args);
+        await conteudoMudouPorBloco(args.block_id);
+        return r;
+      }) as typeof _notionRaw.blocks.children.append,
     },
-    update: _notionRaw.blocks.update.bind(_notionRaw.blocks),
-    delete: _notionRaw.blocks.delete.bind(_notionRaw.blocks),
+    update: (async (args: any) => {
+      const r = await _notionRaw.blocks.update(args);
+      await conteudoMudouPorBloco(args.block_id);
+      return r;
+    }) as typeof _notionRaw.blocks.update,
+    delete: (async (args: any) => {
+      const r = await _notionRaw.blocks.delete(args);
+      await conteudoMudouPorBloco(args.block_id);
+      return r;
+    }) as typeof _notionRaw.blocks.delete,
   },
   comments: _notionRaw.comments,
   users: _notionRaw.users,

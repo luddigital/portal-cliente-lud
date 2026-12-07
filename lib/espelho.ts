@@ -394,6 +394,7 @@ export async function sincronizarIncremental(base: Base): Promise<number> {
     last_edited_time: { on_or_after: desde.toISOString() },
   });
   await gravarPaginas(base, paginas);
+  if (base === 'posts' && paginas.length) await conteudoMudou(paginas.map((p) => p.id));
   const maior = paginas.reduce((m, p) => (p.last_edited_time > m ? p.last_edited_time : m), est?.marca_editado ?? '');
   await salvarEstado(base, { marca_editado: maior || est?.marca_editado || inicio, ultima_sync: inicio });
   // Tarefa mexida no Notion: o post dela (Status Geral) e as irmãs (Pronto) também. No máximo 25 s.
@@ -828,5 +829,145 @@ export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
       }
     }),
   );
+  // Conteúdo (blocos) dos posts que ainda não foi copiado, no tempo que sobrou.
+  try {
+    if (est.posts?.carga_completa && Date.now() < fim) {
+      const r = await copiarConteudosPendentes(fim);
+      out.conteudo = r;
+    }
+  } catch (e: any) {
+    out.conteudo = { erro: e?.message };
+  }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Conteúdo das páginas (blocos): pauta, copy, briefing, materiais…
+// Guardado como o Notion devolve em blocks.children.list (uma linha por pai).
+// ---------------------------------------------------------------------------
+
+const NAO_DESCER = new Set(['child_page', 'child_database', 'link_to_page']);
+
+async function listarFilhosNotion(blocoId: string): Promise<any[]> {
+  const out: any[] = [];
+  let cursor: string | undefined;
+  do {
+    const r: any = await notionBruto.blocks.children.list({ block_id: blocoId, page_size: 100, start_cursor: cursor });
+    out.push(...r.results);
+    cursor = r.has_more ? r.next_cursor ?? undefined : undefined;
+  } while (cursor);
+  return out;
+}
+
+/** Copia a árvore inteira de blocos de uma página pro espelho. */
+export async function copiarConteudo(paginaId: string): Promise<void> {
+  const pid = comTraco(paginaId);
+  const linhas: { pai_id: string; pagina_id: string; filhos: any[] }[] = [];
+  let fila = [pid];
+  while (fila.length) {
+    const lote = fila.splice(0, 4);
+    const resultados = await Promise.all(lote.map(async (b) => ({ b, filhos: await listarFilhosNotion(b) })));
+    for (const { b, filhos } of resultados) {
+      linhas.push({ pai_id: b, pagina_id: pid, filhos });
+      for (const f of filhos) if (f.has_children && !NAO_DESCER.has(f.type)) fila.push(f.id);
+    }
+  }
+  const sb = await supabaseAdmin();
+  // Enquanto troca, quem ler vai no Notion (nunca vê a página vazia).
+  await sb.from('notion_espelho').update({ conteudo_em: null }).eq('id', pid);
+  await sb.from('notion_blocos').delete().eq('pagina_id', pid);
+  for (let i = 0; i < linhas.length; i += 50) {
+    const { error } = await sb.from('notion_blocos').upsert(linhas.slice(i, i + 50), { onConflict: 'pai_id' });
+    if (error) throw new Error(`blocos: ${error.message}`);
+  }
+  await sb.from('notion_espelho').update({ conteudo_em: new Date().toISOString() }).eq('id', pid);
+}
+
+/** Conteúdo mudou (no Notion ou pelo portal): apaga a cópia dele; volta na próxima rodada. */
+export async function conteudoMudou(paginaIds: string[]): Promise<void> {
+  const ids = [...new Set(paginaIds.filter(Boolean).map(comTraco))];
+  if (!ids.length) return;
+  const sb = await supabaseAdmin();
+  await sb.from('notion_blocos').delete().in('pagina_id', ids);
+  await sb.from('notion_espelho').update({ conteudo_em: null }).in('id', ids);
+}
+
+/** Página dona de um bloco (pela cópia). */
+async function paginaDoBloco(blocoId: string): Promise<string | null> {
+  const sb = await supabaseAdmin();
+  const id = comTraco(blocoId);
+  const { data: pg } = await sb.from('notion_espelho').select('id').eq('id', id).maybeSingle();
+  if (pg) return pg.id;
+  const { data: pai } = await sb.from('notion_blocos').select('pagina_id').eq('pai_id', id).maybeSingle();
+  if (pai) return pai.pagina_id;
+  const { data } = await sb.from('notion_blocos').select('pagina_id').contains('filhos', [{ id }]).limit(1);
+  return data?.[0]?.pagina_id ?? null;
+}
+
+/** Depois de mexer em blocos pelo portal: refaz a cópia do conteúdo da página. */
+export async function conteudoMudouPorBloco(blocoId: string): Promise<void> {
+  try {
+    const est = await estadoRapido();
+    if (!est || !Object.values(est).some((e: any) => e?.ligado)) return;
+    const pid = await paginaDoBloco(blocoId);
+    if (!pid) return;
+    await conteudoMudou([pid]);
+    const p = copiarConteudo(pid).catch(() => null);
+    try {
+      waitUntil(p);
+    } catch {
+      await p;
+    }
+  } catch (e: any) {
+    console.warn('[espelho] blocos depois de gravar:', e?.message);
+  }
+}
+
+/** Copia o conteúdo das páginas da cópia que ainda não têm (posts primeiro). true = acabou. */
+export async function copiarConteudosPendentes(ateMs: number): Promise<{ feitos: number; acabou: boolean }> {
+  const sb = await supabaseAdmin();
+  let feitos = 0;
+  while (Date.now() < ateMs) {
+    const { data } = await sb
+      .from('notion_espelho')
+      .select('id')
+      .eq('base', 'posts')
+      .is('conteudo_em', null)
+      .eq('arquivado', false)
+      .limit(8);
+    if (!data?.length) return { feitos, acabou: true };
+    await Promise.all(data.map((r: any) => copiarConteudo(r.id).then(() => feitos++).catch((e) => console.warn('[espelho] conteúdo', r.id, e?.message))));
+  }
+  return { feitos, acabou: false };
+}
+
+let blocosLigados: { ts: number; v: boolean } = { ts: 0, v: false };
+async function conteudoLigado(): Promise<boolean> {
+  if (Date.now() - blocosLigados.ts < 20_000) return blocosLigados.v;
+  try {
+    const sb = await supabaseAdmin();
+    const { data } = await sb.from('notion_espelho_estado').select('blocos_ok').eq('base', 'posts').maybeSingle();
+    blocosLigados = { ts: Date.now(), v: !!data?.blocos_ok };
+  } catch {
+    blocosLigados = { ts: Date.now(), v: false };
+  }
+  return blocosLigados.v;
+}
+
+/** blocks.children.list pela cópia. null = não tem (vai pro Notion). */
+export async function filhosNoEspelho(args: any, forcar = false): Promise<any | null> {
+  try {
+    if (!args?.block_id || args.start_cursor) return null;
+    if (!forcar && !(await conteudoLigado())) return null;
+    const sb = await supabaseAdmin();
+    const id = comTraco(args.block_id);
+    const { data } = await sb.from('notion_blocos').select('filhos').eq('pai_id', id).maybeSingle();
+    if (data) return { object: 'list', results: data.filhos, next_cursor: null, has_more: false, type: 'block', block: {} };
+    // Página copiada sem nenhum bloco: lista vazia.
+    const { data: pg } = await sb.from('notion_espelho').select('conteudo_em').eq('id', id).maybeSingle();
+    if (pg?.conteudo_em) return { object: 'list', results: [], next_cursor: null, has_more: false, type: 'block', block: {} };
+    return null;
+  } catch {
+    return null;
+  }
 }
