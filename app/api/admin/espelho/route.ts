@@ -67,11 +67,16 @@ export async function GET(req: Request) {
     const pid = url.searchParams.get('post');
     if (pid) consultas['tarefas de um post'] = semTarefasDePost({ database_id: T, filter: { property: env.notion.taskProps.post, relation: { contains: pid } } });
     out.comparacao = {};
+    const so = url.searchParams.get('so');
     for (const [nome, args] of Object.entries(consultas)) {
+      if (so && !nome.startsWith(so)) continue;
       const t0 = Date.now();
-      const [a, b] = await Promise.all([todasNotion(args), todasEspelho(args)]);
+      const tb = Date.now();
+      const b = await todasEspelho(args);
+      const msEspelho = Date.now() - tb;
+      const a = await todasNotion(args);
       if (!b) {
-        out.comparacao[nome] = { notion: a.length, espelho: 'não respondeu' };
+        out.comparacao[nome] = { notion: a.length, espelho: 'não respondeu', msEspelho };
         continue;
       }
       const sa = new Set(a);
@@ -79,7 +84,7 @@ export async function GET(req: Request) {
       const faltam = a.filter((x) => !sbb.has(x));
       const sobram = b.filter((x) => !sa.has(x));
       const ordemIgual = faltam.length === 0 && sobram.length === 0 && a.every((x, i) => x === b[i]);
-      out.comparacao[nome] = { notion: a.length, espelho: b.length, faltam: faltam.slice(0, 10), sobram: sobram.slice(0, 10), ordemIgual, ms: Date.now() - t0 };
+      out.comparacao[nome] = { notion: a.length, espelho: b.length, faltam: faltam.slice(0, 10), sobram: sobram.slice(0, 10), ordemIgual, msNotion: Date.now() - t0 - msEspelho, msEspelho };
     }
   }
   return NextResponse.json(out);
