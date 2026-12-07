@@ -231,7 +231,7 @@ async function lerTudo(base: Base, filter?: any): Promise<any[]> {
   do {
     const r: any = await notionBruto.databases.query({
       database_id: idDoBanco(base),
-      page_size: 100,
+      page_size: base === 'projetos' ? 10 : 100,
       start_cursor: cursor,
       ...(filter ? { filter } : {}),
     });
@@ -303,7 +303,8 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
       while (Date.now() < ateMs) {
         const r: any = await notionBruto.databases.query({
           database_id: idDoBanco(base),
-          page_size: 100,
+          // Projetos tem muitos rollups: de 100 em 100 o Notion passa do tempo.
+          page_size: base === 'projetos' ? 10 : 100,
           start_cursor: cursor || undefined,
           ...(fatia ? { filter: fatia } : {}),
           sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
