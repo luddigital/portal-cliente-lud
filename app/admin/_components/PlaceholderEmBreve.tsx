@@ -15,7 +15,7 @@ export function PlaceholderEmBreve({
         <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-t3">
           em breve
         </div>
-        <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-ink">
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
           {titulo}
         </h1>
         <p className="text-[14px] text-t2 leading-relaxed">{descricao}</p>

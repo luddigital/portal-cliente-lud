@@ -184,7 +184,7 @@ export function EsteiraNova({ cards: cardsDoServidor, souLuiza }: { cards: CardE
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col">
           <span className="text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-[#636369]">Social media · produção</span>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-tight">Esteira Copy</h1>
+          <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">Esteira Copy</h1>
         </div>
         <SelosDoTopo n={n} />
       </div>
@@ -961,7 +961,7 @@ export function Revisao({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col">
           <span className={EB}>Social media · produção</span>
-          <h1 className="mt-1 text-[28px] font-extrabold leading-tight">Esteira Copy</h1>
+          <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">Esteira Copy</h1>
         </div>
         {contagem && <SelosDoTopo n={contagem} />}
       </div>

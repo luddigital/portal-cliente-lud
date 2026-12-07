@@ -7,8 +7,8 @@ export function EmConstrucao({
   fase: string;
 }) {
   return (
-    <main className="mx-auto max-w-4xl lg:max-w-7xl px-6 py-10">
-      <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-ink">
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
         {titulo}
       </h1>
       <div className="mt-6 rounded-2xl border border-dashed border-[rgba(21,21,33,0.16)] bg-white p-12 text-center">

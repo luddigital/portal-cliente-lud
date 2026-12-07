@@ -625,7 +625,7 @@ export function TrafegoPagoView({
         <div id="relatorio-export" className="space-y-6">
           {/* Cabeçalho no print */}
           <div className="hidden print:block">
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">
+            <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
               Relatório de tráfego pago
             </h1>
             <p className="mt-1 text-[12px] text-t2">

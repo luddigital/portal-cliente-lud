@@ -66,7 +66,7 @@ export default async function ClienteAdminPage({ params }: { params: { id: strin
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl lg:max-w-7xl px-6 py-10 space-y-10">
+      <main className="mx-auto max-w-7xl px-6 py-8 space-y-10">
         <div>
           <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-t3">
             cliente

@@ -68,12 +68,12 @@ export default async function EquipePage() {
   const semPessoa = colaboradores.filter((c) => !c.pessoaUserId);
 
   return (
-    <main className="mx-auto max-w-4xl lg:max-w-7xl px-6 py-10 space-y-8">
+    <main className="mx-auto max-w-7xl px-6 py-8 space-y-8">
       <div>
-        <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-ink">
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
           Equipe
         </h1>
-        <p className="mt-1 text-[14px] text-t2">
+        <p className="mt-1 text-[13.5px] text-[#46464B]">
           Prestadores de serviço da Lud. Clica num card pra ver a produção do
           colaborador (tarefas atrasadas, do dia, próximas e concluídas).
         </p>

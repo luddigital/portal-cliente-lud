@@ -162,7 +162,7 @@ export function CalendarioWorkspace({
       {/* Título + status de save */}
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">
+          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
             Workspace de calendário
           </h1>
           <p className="mt-0.5 text-[13px] text-t2">

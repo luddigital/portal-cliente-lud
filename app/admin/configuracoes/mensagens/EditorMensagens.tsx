@@ -215,7 +215,7 @@ export function EditorMensagens({ editadas }: { editadas: Record<string, string>
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Mensagens padrão</h1>
+          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">Mensagens padrão</h1>
           <p className="text-[13px] text-t3">
             Textos que o portal manda nos grupos dos clientes. Sempre no grupo, nunca no privado, e
             dá pra editar cada mensagem antes de enviar.

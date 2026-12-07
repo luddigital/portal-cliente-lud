@@ -28,10 +28,7 @@ export default async function AdminSyncPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-10">
-      <Link href="/admin" className="text-[12px] text-mauve hover:text-ink">
-        ← Admin
-      </Link>
-      <h1 className="mt-2 text-[26px] font-semibold tracking-[-0.03em] text-ink">
+      <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
         Sync Notion → Supabase
       </h1>
       <p className="mt-1 text-[13px] text-t2">

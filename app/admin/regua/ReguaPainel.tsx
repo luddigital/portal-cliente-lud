@@ -227,7 +227,7 @@ export function ReguaPainel({
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Régua da semana</h1>
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">Régua da semana</h1>
         <p className="mt-0.5 text-[13px] text-t3">
           Hoje é {DIAS[regua.diaSemana]}, {ddmm(regua.hoje)}. {AGENDA_DO_DIA[regua.diaSemana]}
         </p>

@@ -49,7 +49,7 @@ async function Conteudo({ id }: { id: string }) {
         </Link>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-ink">
+            <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
               {empresa.nome}
             </h1>
             <div className="mt-2 flex flex-wrap gap-2">

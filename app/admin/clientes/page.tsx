@@ -38,11 +38,11 @@ async function Lista() {
 
 export default function ClientesPage() {
   return (
-    <main className="mx-auto max-w-4xl lg:max-w-7xl px-6 py-10">
-      <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-ink">
+    <main className="mx-auto max-w-7xl px-6 py-8">
+      <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
         Clientes
       </h1>
-      <p className="mt-1 text-[14px] text-t2">
+      <p className="mt-1 text-[13.5px] text-[#46464B]">
         Todas as empresas ativas. Clique pra ver os projetos e a central de cada
         uma.
       </p>

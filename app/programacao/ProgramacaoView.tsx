@@ -226,16 +226,13 @@ export function ProgramacaoView({
   return (
     <div className="min-h-screen pb-16">
       {/* HEADER */}
-      <header className="sticky top-0 z-10 border-b border-[rgba(21,21,33,0.08)] bg-white">
+      <header>
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
           <div>
-            <Link href="/admin" className="text-[11px] text-mauve transition hover:text-ink">
-              ← Admin
-            </Link>
-            <h1 className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">
+            <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
               Programação de posts
             </h1>
-            <p className="text-[11px] text-t3">
+            <p className="text-[13.5px] text-[#46464B]">
               Do calendário aprovado à publicação.
             </p>
           </div>

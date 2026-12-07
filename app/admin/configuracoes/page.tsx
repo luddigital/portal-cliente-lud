@@ -15,7 +15,7 @@ export default function ConfiguracoesPage() {
   return (
     <div className="px-6 py-8">
       <header className="mb-6">
-        <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink">Configurações</h1>
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">Configurações</h1>
         <p className="text-[13px] text-t3">Ajustes do portal.</p>
       </header>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

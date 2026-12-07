@@ -57,7 +57,7 @@ export default function PostagensPage({
   searchParams: { semana?: string };
 }) {
   return (
-    <main className="mx-auto max-w-4xl lg:max-w-7xl px-6 py-10">
+    <main className="mx-auto max-w-7xl px-6 py-8">
       <Suspense
         key={searchParams.semana ?? 'atual'}
         fallback={

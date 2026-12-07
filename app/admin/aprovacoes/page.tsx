@@ -27,20 +27,7 @@ export default async function AprovacoesAdminPage({
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-[rgba(21,21,33,0.08)] bg-white">
-        <div className="mx-auto flex max-w-4xl lg:max-w-7xl items-center justify-between px-6 py-4">
-          <Link
-            href="/admin"
-            className="flex items-center gap-2 text-[13px] text-mauve transition hover:text-ink"
-          >
-            ← Voltar
-          </Link>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-t3">
-            aprovações
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-4xl lg:max-w-7xl px-6 py-10 space-y-8">
+      <main className="mx-auto max-w-7xl space-y-6 px-6 py-8">
         <Suspense
           fallback={
             <div className="space-y-4">
@@ -105,13 +92,10 @@ async function Conteudo({ abaAtiva }: { abaAtiva: AbaValida }) {
   return (
     <>
       <div>
-        <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-t3">
-          entregas
-        </div>
-        <h1 className="mt-1 text-[28px] font-semibold tracking-[-0.03em] text-ink">
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
           Aprovações
         </h1>
-        <p className="mt-2 text-[14px] text-t2">
+        <p className="mt-1 text-[13.5px] text-[#46464B]">
           Separadas por quem precisa agir. Alterna entre as abas abaixo.
         </p>
       </div>

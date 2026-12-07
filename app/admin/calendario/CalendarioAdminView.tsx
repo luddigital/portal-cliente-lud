@@ -159,20 +159,14 @@ export function CalendarioAdminView({
   }
 
   return (
-    <div className="min-h-screen bg-white pb-16">
-      <header className="border-b border-[rgba(0,0,0,0.09)] bg-white">
+    <div className="min-h-screen pb-16">
+      <header>
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-8 py-4">
           <div>
-            <Link
-              href="/admin"
-              className="text-[12px] text-[#787774] transition-colors hover:text-[#37352F]"
-            >
-              ← Admin
-            </Link>
-            <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-[#37352F]">
+            <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
               Calendário da semana
             </h1>
-            <p className="text-[12px] text-[#787774]">
+            <p className="text-[13.5px] text-[#46464B]">
               {verTodos
                 ? 'Todas as postagens da semana, de todos os clientes.'
                 : `Postagens de ${projetos.find((p) => p.id === projetoIdSelecionado)?.nome ?? 'cliente'} nesta semana.`}

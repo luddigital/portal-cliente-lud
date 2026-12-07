@@ -26,16 +26,13 @@ export default async function ReunioesPage() {
 
   return (
     <div className="min-h-screen bg-bg pb-16">
-      <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6">
-        <Link href="/admin" className="text-[11px] text-mauve transition hover:text-ink">
-          ← Admin
-        </Link>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+      <div className="mx-auto max-w-7xl px-6 pt-8">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">
+            <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
               Reuniões com clientes
             </h1>
-            <p className="mt-1 text-[13px] text-t2">
+            <p className="mt-1 text-[13.5px] text-[#46464B]">
               Agende, marque como feita e guarde as anotações.
             </p>
           </div>

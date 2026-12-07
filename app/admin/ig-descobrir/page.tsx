@@ -38,7 +38,7 @@ export default async function IgDescobrirPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-6 py-10">
-      <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">
+      <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
         Contas Instagram visíveis pelo token
       </h1>
       <p className="mt-1 text-[13px] text-t2">

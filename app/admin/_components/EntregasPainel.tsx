@@ -114,7 +114,7 @@ export async function EntregasResumo({ titulo = 'Entregas pendentes', linkTodas 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-[30px] font-bold tracking-[-0.03em] text-ink">{titulo}</h1>
-          <p className="mt-1 text-[14px] text-t2">Direto do banco do Notion · atualizado hoje, {ddmm(r.hoje)}</p>
+          <p className="mt-1 text-[13.5px] text-[#46464B]">Direto do banco do Notion · atualizado hoje, {ddmm(r.hoje)}</p>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <Numero valor={String(r.totalAtrasadas)} rotulo="tarefas atrasadas" cor="var(--prazo-atrasado)" />

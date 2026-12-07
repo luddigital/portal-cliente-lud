@@ -5,6 +5,8 @@ import Link from 'next/link';
 import type { PostCalendario } from '@/lib/notion';
 import { PostInfoModal } from './PostInfoModal';
 import { NovoPostModal, type NovoPost } from './NovoPostModal';
+import { ST, type St } from '../_ui/lud';
+import { statusDoPost } from '../projetos/[id]/statusPost';
 import { BarraFiltros, MenuFiltro, MenuOrdenar, ordenarPor, useGuardado, type Ordem } from '../_ui/BarraFiltros';
 
 const ORDEM_COR: PostCalendario['cor'][] = ['rascunho', 'aprovacao', 'alteracao', 'aguardando', 'agendado', 'publicado'];
@@ -13,16 +15,6 @@ const NOME_FORMATO: Record<Tipo, string> = { post: 'Carrossel / foto', reels: 'R
 const DIAS = ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'];
 
 type Tipo = 'post' | 'reels' | 'story';
-
-// Mesmas cores de status da home (/gestao) — mapeadas pelo campo `cor` do post.
-const COR_STATUS: Record<PostCalendario['cor'], { bg: string; fg: string }> = {
-  rascunho: { bg: 'var(--cal-rascunho-soft)', fg: 'var(--cal-rascunho)' },
-  aprovacao: { bg: 'var(--cal-aprovacao-soft)', fg: 'var(--cal-aprovacao)' },
-  alteracao: { bg: 'var(--cal-alteracao-soft)', fg: 'var(--cal-alteracao)' },
-  aguardando: { bg: 'var(--cal-aprovacao-soft)', fg: 'var(--cal-aprovacao)' },
-  agendado: { bg: 'var(--cal-agendado-soft)', fg: 'var(--cal-agendado)' },
-  publicado: { bg: 'var(--prazo-em-dia-soft)', fg: 'var(--prazo-em-dia)' },
-};
 
 type CalPost = {
   id: string;
@@ -34,6 +26,8 @@ type CalPost = {
   tag: string;
   status: string | null;
   cor: PostCalendario['cor'];
+  /** Cor do status igual ao resto do portal (statusDoPost). */
+  st: St;
   local: boolean;
 };
 
@@ -91,7 +85,7 @@ function PostCard({ p, onClick }: { p: CalPost; onClick: () => void }) {
       <div className="mt-1 truncate text-[10px] text-t3">{p.projetoNome}</div>
       <span
         className="mt-1.5 inline-block max-w-full truncate rounded px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.03em]"
-        style={{ background: COR_STATUS[p.cor].bg, color: COR_STATUS[p.cor].fg }}
+        style={{ background: ST[p.st][0], color: ST[p.st][1] }}
       >
         {p.tag}
       </span>
@@ -148,6 +142,7 @@ export function PostagensView({
         : p.tarefaAtualTitulo ?? p.etapaLabel,
       status: p.status,
       cor: p.cor,
+      st: statusDoPost(p).st,
       local: false,
     }));
     return [...doNotion, ...locais];
@@ -201,6 +196,7 @@ export function PostagensView({
         tag: 'Rascunho local',
         status: null,
         cor: 'rascunho',
+        st: 'neu',
         local: true,
       },
     ]);
@@ -212,7 +208,7 @@ export function PostagensView({
     <div>
       {/* topo */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-ink">
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
           Postagens
         </h1>
         <button

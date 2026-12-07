@@ -27,7 +27,7 @@ export default async function AdminWhatsapp() {
   return (
     <div className="px-6 py-8">
       <header className="mb-6">
-        <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink">
+        <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
           WhatsApp
         </h1>
         <p className="text-[13px] text-t3">

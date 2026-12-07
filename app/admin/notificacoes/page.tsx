@@ -17,10 +17,10 @@ export default async function NotificacoesPage() {
     <main className="mx-auto max-w-4xl lg:max-w-5xl px-6 py-10 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[26px] font-semibold tracking-[-0.03em] text-ink">
+          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
             Notificações
           </h1>
-          <p className="mt-1 text-[14px] text-t2">
+          <p className="mt-1 text-[13.5px] text-[#46464B]">
             Mudanças de status e novos comentários nos posts — feed completo,
             ordenado pelo mais recente.
           </p>
