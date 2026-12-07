@@ -171,30 +171,60 @@ async function salvarEstado(base: Base, mudancas: Partial<Estado>) {
   await sb.from('notion_espelho_estado').update(mudancas).eq('base', base);
 }
 
-/** Carga inicial em partes: roda até `ateMs` e guarda o cursor pra próxima vez. */
+/** Fatias da carga inicial (por data de criação), lidas em paralelo pra ir mais rápido. */
+const FATIAS: [string | null, string | null][] = [
+  [null, '2025-01-01'],
+  ['2025-01-01', '2025-07-01'],
+  ['2025-07-01', '2026-01-01'],
+  ['2026-01-01', '2026-07-01'],
+  ['2026-07-01', null],
+];
+
+function filtroDaFatia([de, ate]: [string | null, string | null]) {
+  const f: any[] = [];
+  if (de) f.push({ timestamp: 'created_time', created_time: { on_or_after: `${de}T00:00:00Z` } });
+  if (ate) f.push({ timestamp: 'created_time', created_time: { before: `${ate}T00:00:00Z` } });
+  return f.length === 1 ? f[0] : { and: f };
+}
+
+/** Carga inicial em partes: roda até `ateMs` e guarda onde parou (cursor de cada fatia). */
 export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lidos: number; terminou: boolean }> {
   const est = (await lerEstados())[base];
   if (est?.carga_completa) return { lidos: 0, terminou: true };
-  let cursor = est?.carga_cursor ?? undefined;
-  let lidos = 0;
   // Marca do início da carga: o incremental começa daqui (pega o que mudou durante a carga).
-  if (!est?.carga_cursor && !est?.marca_editado) {
+  if (!est?.marca_editado) {
     await salvarEstado(base, { marca_editado: new Date(Date.now() - 5 * 60_000).toISOString() });
   }
-  while (Date.now() < ateMs) {
-    const r: any = await notionBruto.databases.query({
-      database_id: idDoBanco(base),
-      page_size: 100,
-      start_cursor: cursor,
-      sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
-    });
-    await gravarPaginas(base, r.results);
-    lidos += r.results.length;
-    cursor = r.has_more ? r.next_cursor ?? undefined : undefined;
-    await salvarEstado(base, { carga_cursor: cursor ?? null, carga_completa: !cursor });
-    if (!cursor) return { lidos, terminou: true };
-  }
-  return { lidos, terminou: false };
+  // Estado das fatias: {"0": cursor | "fim" | null}. Cursor antigo (texto solto) recomeça do zero, o upsert não duplica.
+  let fat: Record<string, string | null> = {};
+  try {
+    const j = JSON.parse(est?.carga_cursor ?? '{}');
+    if (j && typeof j === 'object') fat = j;
+  } catch {}
+  let lidos = 0;
+  await Promise.all(
+    FATIAS.map(async (fatia, i) => {
+      let cursor = fat[i] ?? undefined;
+      if (cursor === 'fim') return;
+      while (Date.now() < ateMs) {
+        const r: any = await notionBruto.databases.query({
+          database_id: idDoBanco(base),
+          page_size: 100,
+          start_cursor: cursor || undefined,
+          filter: filtroDaFatia(fatia),
+          sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
+        });
+        await gravarPaginas(base, r.results);
+        lidos += r.results.length;
+        cursor = r.has_more ? r.next_cursor ?? undefined : 'fim';
+        fat[i] = cursor ?? 'fim';
+        if (cursor === 'fim') return;
+      }
+    }),
+  );
+  const terminou = FATIAS.every((_, i) => fat[i] === 'fim');
+  await salvarEstado(base, { carga_cursor: JSON.stringify(fat), carga_completa: terminou });
+  return { lidos, terminou };
 }
 
 /** Copia o que foi editado no Notion desde a última vez (com 2 min de folga). */
@@ -561,17 +591,16 @@ export async function rodarEspelho() {
   const fim = Date.now() + 50_000;
   const est = await lerEstados();
   const out: Record<string, unknown> = {};
-  for (const base of ['posts', 'tarefas'] as const) {
-    try {
-      if (!est[base]?.carga_completa) {
-        out[base] = { carga: await carregarEmPartes(base, fim) };
-        if (Date.now() > fim) break;
-      } else {
-        out[base] = { incremental: await sincronizarIncremental(base) };
+  await Promise.all(
+    (['posts', 'tarefas'] as const).map(async (base) => {
+      try {
+        out[base] = !est[base]?.carga_completa
+          ? { carga: await carregarEmPartes(base, fim) }
+          : { incremental: await sincronizarIncremental(base) };
+      } catch (e: any) {
+        out[base] = { erro: e?.message };
       }
-    } catch (e: any) {
-      out[base] = { erro: e?.message };
-    }
-  }
+    }),
+  );
   return out;
 }
