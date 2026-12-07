@@ -368,7 +368,14 @@ async function completarTarefasDosPosts(ateMs: number): Promise<boolean> {
     const tem = new Set((data ?? []).map((r: any) => r.id));
     for (const id of parte) if (!tem.has(id)) faltam.add(id);
   }
-  // Posts com mais de 25 tarefas: busca todas as dele.
+  // Primeiro as que faltam (são o buraco de verdade), 8 por vez.
+  const lista = [...faltam];
+  for (let i = 0; i < lista.length && Date.now() < ateMs; i += 8) {
+    const pgs = await Promise.all(lista.slice(i, i + 8).map((id) => notionBruto.pages.retrieve({ page_id: id }).catch(() => null)));
+    await gravarPaginas('tarefas', pgs.filter((x: any) => x && !x.archived && !x.in_trash), true);
+  }
+  if (Date.now() >= ateMs) return false;
+  // Posts com mais de 25 tarefas: busca todas as dele (as que não aparecem no campo).
   for (let i = 0; i < comMais.length && Date.now() < ateMs; i += 4) {
     await Promise.all(
       comMais.slice(i, i + 4).map(async (pid) => {
@@ -376,11 +383,6 @@ async function completarTarefasDosPosts(ateMs: number): Promise<boolean> {
         await gravarPaginas('tarefas', ts, true);
       }),
     );
-  }
-  const lista = [...faltam];
-  for (let i = 0; i < lista.length && Date.now() < ateMs; i += 5) {
-    const pgs = await Promise.all(lista.slice(i, i + 5).map((id) => notionBruto.pages.retrieve({ page_id: id }).catch(() => null)));
-    await gravarPaginas('tarefas', pgs.filter((x: any) => x && !x.archived && !x.in_trash), true);
   }
   return Date.now() < ateMs;
 }
