@@ -6,36 +6,8 @@ import { useMemo, useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { PostCalendario, ProjetoListItem } from '@/lib/notion';
 import { DIAS_ABREV, ymd } from '@/lib/semana';
-
-/**
- * Design P&B — sem cores. Tons de cinza + texto pra representar status.
- *  - Publicado (feito, positivo)  →  fundo escuro, texto branco
- *  - Programado (na fila)         →  fundo cinza médio
- *  - Programar (pronto pra agir)  →  fundo cinza claro
- *  - Em andamento / outros        →  outline sem fundo (bem discreto)
- */
-type Variante = 'solido' | 'medio' | 'claro' | 'outline';
-
-function varianteDoStatus(p: PostCalendario): Variante {
-  const s = (p.statusGeral ?? p.etapaLabel ?? '').toLowerCase();
-  if (s.includes('postado') || s.includes('publicado')) return 'solido';
-  if (s.includes('agendado') || s.includes('programad') || s.includes('conferir postagem')) return 'medio';
-  if (s === 'programar' || s.includes('pronto')) return 'claro';
-  return 'outline';
-}
-
-function classesChip(v: Variante): string {
-  switch (v) {
-    case 'solido':
-      return 'bg-[#37352F] text-white border border-[#37352F]';
-    case 'medio':
-      return 'bg-[#E9E9E7] text-[#37352F] border border-[#E9E9E7]';
-    case 'claro':
-      return 'bg-[#F4F4F2] text-[#37352F] border border-[rgba(0,0,0,0.06)]';
-    case 'outline':
-      return 'bg-white text-[#787774] border border-[rgba(0,0,0,0.14)]';
-  }
-}
+import { ST } from '../_ui/lud';
+import { statusDoPost } from '../projetos/[id]/statusPost';
 
 const MESES = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
@@ -50,8 +22,8 @@ const MESES = [
  *   - Título em cima, projeto no meio, chip de status embaixo
  */
 function PostCardLink({ p }: { p: PostCalendario }) {
-  const label = p.statusGeral ?? p.etapaLabel;
-  const variante = varianteDoStatus(p);
+  // Mesmas cores de status do resto do portal (programar laranja, conferir azul…).
+  const { rotulo: label, st } = statusDoPost(p);
   return (
     // Post abre a prévia primeiro (regra do admin).
     <LinkPrevia
@@ -65,7 +37,8 @@ function PostCardLink({ p }: { p: PostCalendario }) {
         {p.projetoNome}
       </div>
       <span
-        className={`mt-1 inline-block max-w-full truncate rounded px-1.5 py-[1px] text-[10px] font-medium ${classesChip(variante)}`}
+        className="mt-1 inline-block max-w-full truncate rounded-full px-2 py-[1px] text-[10.5px] font-bold"
+        style={{ background: ST[st][0], color: ST[st][1] }}
       >
         {label}
       </span>
