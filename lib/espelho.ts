@@ -1033,7 +1033,13 @@ export async function conferirApagados(): Promise<{ posts: number; tarefas: numb
       await Promise.all(
         ids.slice(i, i + 5).map(async (id) => {
           const pg: any = await notionBruto.pages.retrieve({ page_id: id }).catch(() => null);
-          if (!pg || pg.archived || pg.in_trash) {
+          // Some das consultas do Notion (apagada, na lixeira, ou presa a um post apagado):
+          // se ainda bate com o filtro e mesmo assim o Notion não lista, sai da cópia também.
+          const aindaBate =
+            pg &&
+            (dataDe(base, pg) ?? '').slice(0, 10) >= CORTE &&
+            (base === 'posts' || !fechados.includes(pg.properties?.[env.notion.taskProps.status]?.status?.name ?? ''));
+          if (!pg || pg.archived || pg.in_trash || aindaBate) {
             await sb.from('notion_espelho').update({ arquivado: true }).eq('id', id);
             out[base === 'posts' ? 'posts' : 'tarefas']++;
           } else await gravarPaginas(base, [pg]);
