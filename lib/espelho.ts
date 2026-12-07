@@ -596,8 +596,8 @@ export async function paginaNoEspelho(pageId: string): Promise<any | null> {
 }
 
 /** Um ciclo do cron: carga inicial (50 s por vez) ou incremental. */
-export async function rodarEspelho() {
-  const fim = Date.now() + 50_000;
+export async function rodarEspelho(segundos = 50) {
+  const fim = Date.now() + segundos * 1000;
   const est = await lerEstados();
   const out: Record<string, unknown> = {};
   await Promise.all(
