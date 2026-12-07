@@ -556,7 +556,24 @@ function estreitar(base: Base, f: any, q: any): { usou: boolean } {
   return { usou, q } as any;
 }
 
-const LIMITE_LINHAS = 8000;
+const LIMITE_LINHAS = 15000;
+
+/** Listas montadas há pouco (pra paginar sem refazer a leitura). */
+const listasRecentes = new Map<string, { ts: number; ordenadas: any[] }>();
+
+function pedacoDaLista(ordenadas: any[], args: any) {
+  const inicio = args.start_cursor ? Number(String(args.start_cursor).slice(4)) || 0 : 0;
+  const tam = Math.min(Number(args.page_size) || 100, 100);
+  const temMais = inicio + tam < ordenadas.length;
+  return {
+    object: 'list',
+    results: ordenadas.slice(inicio, inicio + tam),
+    next_cursor: temMais ? `esp:${inicio + tam}` : null,
+    has_more: temMais,
+    type: 'page_or_database',
+    page_or_database: {},
+  };
+}
 
 /**
  * Responde `databases.query` pelo espelho. null = não deu (aí consulta o Notion).
@@ -566,8 +583,16 @@ export async function consultarNoEspelho(args: any, forcar = false): Promise<any
   const base = baseDoBanco(args?.database_id);
   if (!base) return null;
   if (args.start_cursor && !String(args.start_cursor).startsWith('esp:')) return null;
-  if (!(await espelhoPronto(base, forcar))) return null;
+  // Continuação de uma consulta que começou na cópia: termina na cópia (o Notion não entende o cursor dela).
+  if (!String(args.start_cursor ?? '').startsWith('esp:') && !(await espelhoPronto(base, forcar))) return null;
   try {
+    // Próximas páginas da mesma consulta: servidas da lista já montada (não refaz a leitura).
+    const chave = JSON.stringify({ d: args.database_id, f: args.filter ?? null, s: args.sorts ?? null });
+    if (args.start_cursor) {
+      const lista = listasRecentes.get(chave);
+      if (lista && Date.now() - lista.ts < 120_000) return pedacoDaLista(lista.ordenadas, args);
+      // Outro servidor começou a consulta: monta a lista de novo aqui (abaixo).
+    }
     const sb = await supabaseAdmin();
     let q = sb.from('notion_espelho').select('pagina').eq('base', base).eq('arquivado', false);
     const r = estreitar(base, args.filter, q) as any;
@@ -583,18 +608,11 @@ export async function consultarNoEspelho(args: any, forcar = false): Promise<any
     }
     const filtradas = paginas.filter((pg) => avaliar(pg, args.filter));
     const ordenadas = ordenar(filtradas, args.sorts);
-    const inicio = args.start_cursor ? Number(String(args.start_cursor).slice(4)) || 0 : 0;
-    const tam = Math.min(Number(args.page_size) || 100, 100);
-    const pedaco = ordenadas.slice(inicio, inicio + tam);
-    const temMais = inicio + tam < ordenadas.length;
-    return {
-      object: 'list',
-      results: pedaco,
-      next_cursor: temMais ? `esp:${inicio + tam}` : null,
-      has_more: temMais,
-      type: 'page_or_database',
-      page_or_database: {},
-    };
+    if (ordenadas.length > (Number(args.page_size) || 100)) {
+      listasRecentes.set(chave, { ts: Date.now(), ordenadas });
+      if (listasRecentes.size > 30) listasRecentes.delete(listasRecentes.keys().next().value as string);
+    }
+    return pedacoDaLista(ordenadas, args);
   } catch (e: any) {
     if (!(e instanceof NaoSei)) console.warn('[espelho] consulta caiu pro Notion:', e?.message);
     return null;
