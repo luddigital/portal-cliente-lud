@@ -12,8 +12,11 @@ export const maxDuration = 120;
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
+    console.warn('[espelho] cron sem autorização');
     return NextResponse.json({ error: 'não autorizado' }, { status: 401 });
   }
-  return NextResponse.json(await rodarEspelho());
+  const r = await rodarEspelho();
+  console.log('[espelho] cron', JSON.stringify(r));
+  return NextResponse.json(r);
 }
 
