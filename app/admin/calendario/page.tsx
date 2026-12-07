@@ -18,7 +18,7 @@ import { nomeCurtoDoProjeto } from '@/lib/rotas';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const SERVICOS_SOCIAL = new Set(['Instagram', 'TikTok', 'Stories']);
 
