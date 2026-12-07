@@ -30,7 +30,7 @@
     },
     {
       "path": "/api/cron/espelho",
-      "schedule": "* * * * *"
+      "schedule": "*/2 * * * *"
     }
   ]
 }
