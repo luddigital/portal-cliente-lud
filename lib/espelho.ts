@@ -14,7 +14,7 @@ import { waitUntil } from '@vercel/functions';
 import { Client } from '@notionhq/client';
 import { fetchDoNotion } from './notionFetch';
 import { env } from './env';
-import { supabaseAdmin } from './supabase';
+import { supabaseSemCache as supabaseAdmin } from './supabase';
 
 type Base = 'posts' | 'tarefas';
 
@@ -246,6 +246,11 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
     }),
   );
   if (erro) console.warn('[espelho] carga:', erro);
+  // Outra rodada pode ter terminado fatias enquanto esta rodava: nunca volta atrás.
+  try {
+    const agora = JSON.parse((await lerEstados())[base]?.carga_cursor ?? '{}');
+    for (const [k, v] of Object.entries(agora ?? {})) if (v === 'fim') fat[k] = 'fim';
+  } catch {}
   const terminou = FATIAS.every((_, i) => fat[i] === 'fim');
   await salvarEstado(base, { carga_cursor: JSON.stringify(fat), carga_completa: terminou });
   return { lidos, terminou };
@@ -261,15 +266,16 @@ export async function sincronizarIncremental(base: Base): Promise<number> {
     last_edited_time: { on_or_after: desde.toISOString() },
   });
   await gravarPaginas(base, paginas);
-  // Tarefa mexida no Notion: o post dela (Status Geral) e as irmãs (Pronto) também.
+  const maior = paginas.reduce((m, p) => (p.last_edited_time > m ? p.last_edited_time : m), est?.marca_editado ?? '');
+  await salvarEstado(base, { marca_editado: maior || est?.marca_editado || inicio, ultima_sync: inicio });
+  // Tarefa mexida no Notion: o post dela (Status Geral) e as irmãs (Pronto) também. No máximo 25 s.
   if (base === 'tarefas') {
+    const ate = Date.now() + 25_000;
     const posts = [...new Set(paginas.map((t) => t.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id).filter(Boolean))] as string[];
-    for (let i = 0; i < posts.length; i += 5) {
+    for (let i = 0; i < posts.length && Date.now() < ate; i += 5) {
       await Promise.all(posts.slice(i, i + 5).map((p) => renovarPostETarefas(p).catch(() => null)));
     }
   }
-  const maior = paginas.reduce((m, p) => (p.last_edited_time > m ? p.last_edited_time : m), est?.marca_editado ?? '');
-  await salvarEstado(base, { marca_editado: maior || est?.marca_editado || inicio, ultima_sync: inicio });
   return paginas.length;
 }
 

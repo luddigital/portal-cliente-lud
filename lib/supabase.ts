@@ -36,6 +36,24 @@ export async function supabaseAdmin(): Promise<SupabaseClient> {
   return _admin;
 }
 
+let _semCache: SupabaseClient | null = null;
+/**
+ * Igual ao supabaseAdmin, mas toda leitura vai no banco (sem o cache de fetch do Next).
+ * Usado pela cópia do Notion (lib/espelho.ts), que precisa sempre do estado atual.
+ */
+export async function supabaseSemCache(): Promise<SupabaseClient> {
+  if (_semCache) return _semCache;
+  if (!env.supabase.url || !env.supabase.serviceRoleKey) {
+    throw new Error('Supabase não configurado: defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY');
+  }
+  const createClient = await loadClient();
+  _semCache = createClient(env.supabase.url, env.supabase.serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: (url: any, init: any) => fetch(url, { ...init, cache: 'no-store' }) },
+  });
+  return _semCache;
+}
+
 /** Cliente com chave pública. Seguro pra usar no client component (Realtime). */
 export async function supabasePublic(): Promise<SupabaseClient> {
   if (_public) return _public;
