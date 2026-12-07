@@ -16,7 +16,22 @@ import { fetchDoNotion } from './notionFetch';
 import { env } from './env';
 import { supabaseSemCache as supabaseAdmin } from './supabase';
 
-type Base = 'posts' | 'tarefas';
+type Base = 'posts' | 'tarefas' | 'projetos' | 'clientes' | 'entregas' | 'acessos' | 'prestadores';
+
+/** Bancos pequenos: copiados inteiros, com todas as propriedades. */
+const ENTREGAS_DB_ID = '2b5d04d2-3b4a-8032-998f-e9756de76cfe';
+export const BASES: Base[] = ['posts', 'tarefas', 'projetos', 'clientes', 'entregas', 'acessos', 'prestadores'];
+function idsDasBases(): Record<Base, string> {
+  return {
+    posts: env.notion.postagensDbId,
+    tarefas: env.notion.tarefasDbId,
+    projetos: env.notion.projetosDbId,
+    clientes: env.notion.clientesDbId,
+    entregas: ENTREGAS_DB_ID,
+    acessos: env.notion.acessosDbId,
+    prestadores: env.notion.prestadoresDbId,
+  };
+}
 
 const notionBruto = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
 
@@ -28,13 +43,13 @@ const comTraco = (s: string) => {
 
 export function baseDoBanco(databaseId: string | undefined): Base | null {
   const d = semTraco(databaseId);
-  if (d && d === semTraco(env.notion.postagensDbId)) return 'posts';
-  if (d && d === semTraco(env.notion.tarefasDbId)) return 'tarefas';
-  return null;
+  if (!d) return null;
+  const ids = idsDasBases();
+  return (BASES.find((b) => semTraco(ids[b]) === d) as Base | undefined) ?? null;
 }
 
 function idDoBanco(base: Base): string {
-  return base === 'posts' ? env.notion.postagensDbId : env.notion.tarefasDbId;
+  return idsDasBases()[base];
 }
 
 // ---------------------------------------------------------------------------
@@ -61,15 +76,21 @@ function enxugar(props: Record<string, any>): Record<string, any> {
 }
 
 function linhaDaPagina(base: Base, pg: any) {
-  const props = enxugar(pg.properties ?? {});
+  const props = base === 'posts' || base === 'tarefas' ? enxugar(pg.properties ?? {}) : pg.properties ?? {};
   const titulo = textoDe((Object.values(props).find((p: any) => p?.type === 'title') as any)?.title);
   const status =
-    (base === 'posts' ? props[env.notion.postProps.status] : props[env.notion.taskProps.status])?.status?.name ?? null;
+    base === 'posts'
+      ? props[env.notion.postProps.status]?.status?.name ?? null
+      : base === 'tarefas'
+        ? props[env.notion.taskProps.status]?.status?.name ?? null
+        : null;
   const data =
-    (base === 'posts' ? props[env.notion.postProps.data] : props['Data Entrega'])?.date?.start ?? null;
+    base === 'posts' ? props[env.notion.postProps.data]?.date?.start ?? null : base === 'tarefas' ? props['Data Entrega']?.date?.start ?? null : null;
   const relPost = base === 'tarefas' ? props[env.notion.taskProps.post]?.relation?.[0]?.id ?? null : null;
   const relProjeto =
-    (base === 'posts' ? props[env.notion.postProps.projeto] : props['Projeto'])?.relation?.[0]?.id ?? null;
+    base === 'posts' || base === 'tarefas'
+      ? (base === 'posts' ? props[env.notion.postProps.projeto] : props['Projeto'])?.relation?.[0]?.id ?? null
+      : null;
   const pessoas = base === 'tarefas' ? (props['Pessoa']?.people ?? []).map((u: any) => u.id) : [];
   return {
     id: pg.id,
@@ -505,6 +526,8 @@ function ordenar(lista: any[], sorts: any[] | undefined) {
  */
 function estreitar(base: Base, f: any, q: any): { usou: boolean } {
   let usou = false;
+  // Bancos pequenos: lê tudo e filtra aqui (as colunas de atalho só valem pra posts e tarefas).
+  if (base !== 'posts' && base !== 'tarefas') return { usou: false, q } as any;
   const conj: any[] = !f ? [] : Array.isArray(f.and) ? f.and : [f];
   const propData = base === 'posts' ? env.notion.postProps.data : 'Data Entrega';
   const propProjeto = base === 'posts' ? env.notion.postProps.projeto : 'Projeto';
@@ -641,7 +664,7 @@ export async function rodarEspelho(segundos = 50) {
   const est = await lerEstados();
   const out: Record<string, unknown> = {};
   await Promise.all(
-    (['posts', 'tarefas'] as const).map(async (base) => {
+    BASES.map(async (base) => {
       try {
         out[base] = !est[base]?.carga_completa
           ? { carga: await carregarEmPartes(base, fim) }
