@@ -3,7 +3,7 @@ import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import { fetchDoNotion } from '@/lib/notionFetch';
-import { consultarNoEspelho, idsDasBases, lerEstados, rodarEspelho } from '@/lib/espelho';
+import { consultarNoEspelho, filhosNoEspelho, idsDasBases, lerEstados, rodarEspelho } from '@/lib/espelho';
 import { supabaseAdmin } from '@/lib/supabase';
 import { semTarefasDePost } from '@/lib/notion';
 
@@ -53,6 +53,31 @@ export async function GET(req: Request) {
     sb.from('notion_espelho').select('id', { count: 'exact', head: true }).eq('base', 'tarefas'),
   ]);
   const out: any = { estados, copiados: { posts: nPosts.count, tarefas: nTarefas.count } };
+  // ?blocos=<postId>,<postId>: compara o conteúdo (blocos de 1º nível e filhos) com o Notion.
+  const blocos = url.searchParams.get('blocos');
+  if (blocos) {
+    out.blocos = {};
+    for (const pid of blocos.split(',').filter(Boolean)) {
+      const fila = [pid];
+      let iguais = 0;
+      const diferentes: string[] = [];
+      while (fila.length && iguais + diferentes.length < 60) {
+        const b = fila.shift()!;
+        const e = await filhosNoEspelho({ block_id: b }, true);
+        const n: any = await notion.blocks.children.list({ block_id: b, page_size: 100 });
+        if (!e) {
+          diferentes.push(`${b}: sem cópia`);
+          continue;
+        }
+        const ie = e.results.map((x: any) => `${x.id}:${x.last_edited_time}`).join('|');
+        const iN = n.results.map((x: any) => `${x.id}:${x.last_edited_time}`).join('|');
+        if (ie === iN) iguais++;
+        else diferentes.push(b);
+        for (const x of n.results) if (x.has_children && !['child_page', 'child_database'].includes(x.type)) fila.push(x.id);
+      }
+      out.blocos[pid] = { iguais, diferentes };
+    }
+  }
   if (url.searchParams.get('comparar')) {
     const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const d = (n: number) => new Date(Date.parse(`${hoje}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
