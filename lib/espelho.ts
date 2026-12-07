@@ -121,10 +121,63 @@ function linhaDaPagina(base: Base, pg: any) {
   };
 }
 
-export async function gravarPaginas(base: Base, paginas: any[]): Promise<void> {
-  const linhas = paginas.filter((p) => p?.object === 'page' && p.properties).map((p) => linhaDaPagina(base, p));
-  if (!linhas.length) return;
+/**
+ * Recorte da cópia: posts de agosto/2026 pra frente e as tarefas deles (mais as tarefas
+ * com entrega ou criação desde agosto). O que é de antes fica só no Notion, como arquivo.
+ */
+export const CORTE = '2026-08-01';
+
+function dataDe(base: Base, pg: any): string | null {
+  const props = pg.properties ?? {};
+  if (base === 'posts') return props[env.notion.postProps.data]?.date?.start ?? null;
+  if (base === 'tarefas') return props['Data Entrega']?.date?.start ?? null;
+  return null;
+}
+
+/** Posts (dentre estes ids) que estão na cópia. */
+async function postsNaCopia(ids: string[]): Promise<Set<string>> {
+  const unicos = [...new Set(ids.filter(Boolean).map(comTraco))];
+  if (!unicos.length) return new Set();
   const sb = await supabaseAdmin();
+  const out = new Set<string>();
+  for (let i = 0; i < unicos.length; i += 200) {
+    const { data } = await sb.from('notion_espelho').select('id').eq('base', 'posts').in('id', unicos.slice(i, i + 200));
+    for (const r of data ?? []) out.add(semTraco(r.id));
+  }
+  return out;
+}
+
+/** Separa o que entra na cópia (recorte) do que fica só no Notion. */
+async function dentroDoRecorte(base: Base, paginas: any[]): Promise<{ dentro: any[]; fora: any[] }> {
+  if (base !== 'posts' && base !== 'tarefas') return { dentro: paginas, fora: [] };
+  const dentro: any[] = [];
+  const fora: any[] = [];
+  const duvida: any[] = [];
+  for (const pg of paginas) {
+    const d = dataDe(base, pg);
+    if ((d && d.slice(0, 10) >= CORTE) || (base === 'tarefas' && (pg.created_time ?? '').slice(0, 10) >= CORTE)) dentro.push(pg);
+    else if (base === 'tarefas') duvida.push(pg);
+    else fora.push(pg);
+  }
+  // Tarefa antiga de um post que está na cópia: entra também (o post precisa de todas as dele).
+  if (duvida.length) {
+    const postDe = (t: any) => t.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id ?? '';
+    const naCopia = await postsNaCopia(duvida.map(postDe));
+    for (const t of duvida) (naCopia.has(semTraco(postDe(t))) ? dentro : fora).push(t);
+  }
+  return { dentro, fora };
+}
+
+export async function gravarPaginas(base: Base, paginas: any[], semRecorte = false): Promise<void> {
+  const validas = paginas.filter((p) => p?.object === 'page' && p.properties);
+  const { dentro, fora } = semRecorte ? { dentro: validas, fora: [] as any[] } : await dentroDoRecorte(base, validas);
+  const sb = await supabaseAdmin();
+  // Saiu do recorte (ex.: data mudou pra antes de agosto): tira da cópia.
+  if (fora.length) {
+    await sb.from('notion_espelho').delete().in('id', fora.map((p) => p.id));
+  }
+  const linhas = dentro.map((p) => linhaDaPagina(base, p));
+  if (!linhas.length) return;
   // Lotes pequenos: lote grande de páginas estourava o tempo limite do banco.
   for (let i = 0; i < linhas.length; i += 25) {
     const lote = linhas.slice(i, i + 25);
@@ -168,7 +221,8 @@ export async function renovarPostETarefas(postId: string): Promise<void> {
     lerTudo('tarefas', { property: env.notion.taskProps.post, relation: { contains: postId } }),
   ]);
   if (post) await gravarPaginas('posts', [post]);
-  if (tarefas.length) await gravarPaginas('tarefas', tarefas);
+  const postDentro = post && (dataDe('posts', post) ?? '').slice(0, 10) >= CORTE;
+  if (tarefas.length) await gravarPaginas('tarefas', tarefas, !!postDentro);
 }
 
 async function lerTudo(base: Base, filter?: any): Promise<any[]> {
@@ -213,20 +267,15 @@ async function salvarEstado(base: Base, mudancas: Partial<Estado>) {
   await sb.from('notion_espelho_estado').update(mudancas).eq('base', base);
 }
 
-/** Fatias da carga inicial (por data de criação), lidas em paralelo pra ir mais rápido. */
-const FATIAS: [string | null, string | null][] = [
-  [null, '2025-01-01'],
-  ['2025-01-01', '2025-07-01'],
-  ['2025-07-01', '2026-01-01'],
-  ['2026-01-01', '2026-07-01'],
-  ['2026-07-01', null],
-];
-
-function filtroDaFatia([de, ate]: [string | null, string | null]) {
-  const f: any[] = [];
-  if (de) f.push({ timestamp: 'created_time', created_time: { on_or_after: `${de}T00:00:00Z` } });
-  if (ate) f.push({ timestamp: 'created_time', created_time: { before: `${ate}T00:00:00Z` } });
-  return f.length === 1 ? f[0] : { and: f };
+/** Fatias da carga inicial, lidas em paralelo. Posts e tarefas: só o recorte (agosto pra frente). */
+function fatiasDaBase(base: Base): any[] {
+  if (base === 'posts') return [{ property: env.notion.postProps.data, date: { on_or_after: CORTE } }];
+  if (base === 'tarefas')
+    return [
+      { timestamp: 'created_time', created_time: { on_or_after: `${CORTE}T00:00:00Z` } },
+      { and: [{ timestamp: 'created_time', created_time: { before: `${CORTE}T00:00:00Z` } }, { property: 'Data Entrega', date: { on_or_after: CORTE } }] },
+    ];
+  return [undefined];
 }
 
 /** Carga inicial em partes: roda até `ateMs` e guarda onde parou (cursor de cada fatia). */
@@ -245,6 +294,7 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
   } catch {}
   let lidos = 0;
   let erro: string | null = null;
+  const FATIAS = fatiasDaBase(base);
   await Promise.all(
     FATIAS.map(async (fatia, i) => {
      try {
@@ -255,10 +305,10 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
           database_id: idDoBanco(base),
           page_size: 100,
           start_cursor: cursor || undefined,
-          filter: filtroDaFatia(fatia),
+          ...(fatia ? { filter: fatia } : {}),
           sorts: [{ timestamp: 'created_time', direction: 'ascending' }],
         });
-        await gravarPaginas(base, r.results);
+        await gravarPaginas(base, r.results, true);
         lidos += r.results.length;
         cursor = r.has_more ? r.next_cursor ?? undefined : 'fim';
         fat[i] = cursor ?? 'fim';
@@ -275,9 +325,63 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
     const agora = JSON.parse((await lerEstados())[base]?.carga_cursor ?? '{}');
     for (const [k, v] of Object.entries(agora ?? {})) if (v === 'fim') fat[k] = 'fim';
   } catch {}
-  const terminou = FATIAS.every((_, i) => fat[i] === 'fim');
+  let terminou = FATIAS.every((_, i) => fat[i] === 'fim');
+  // Tarefas: depois das fatias, completa com as tarefas antigas dos posts que estão na cópia.
+  if (terminou && base === 'tarefas' && fat.x !== 'fim' && Date.now() < ateMs && (await lerEstados()).posts?.carga_completa) {
+    try {
+      if (await completarTarefasDosPosts(ateMs)) fat.x = 'fim';
+    } catch (e: any) {
+      console.warn('[espelho] tarefas dos posts:', e?.message);
+    }
+  }
+  if (base === 'tarefas') terminou = terminou && fat.x === 'fim';
   await salvarEstado(base, { carga_cursor: JSON.stringify(fat), carga_completa: terminou });
   return { lidos, terminou };
+}
+
+/** Tarefas que os posts da cópia apontam (campo Tarefas) e ainda não estão nela. true = terminou. */
+async function completarTarefasDosPosts(ateMs: number): Promise<boolean> {
+  const sb = await supabaseAdmin();
+  const posts: any[] = [];
+  let ultimo: string | null = null;
+  for (;;) {
+    let q = sb.from('notion_espelho').select('id,pagina').eq('base', 'posts').order('id').limit(500);
+    if (ultimo) q = q.gt('id', ultimo);
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    posts.push(...(data ?? []));
+    if (!data || data.length < 500) break;
+    ultimo = data[data.length - 1].id;
+  }
+  const faltam = new Set<string>();
+  const comMais: string[] = [];
+  const todos: string[] = [];
+  for (const p of posts) {
+    const rel = p.pagina?.properties?.[env.notion.postProps.tarefas];
+    if (rel?.has_more) comMais.push(p.id);
+    for (const r of rel?.relation ?? []) todos.push(comTraco(r.id));
+  }
+  for (let i = 0; i < todos.length; i += 300) {
+    const parte = todos.slice(i, i + 300);
+    const { data } = await sb.from('notion_espelho').select('id').in('id', parte);
+    const tem = new Set((data ?? []).map((r: any) => r.id));
+    for (const id of parte) if (!tem.has(id)) faltam.add(id);
+  }
+  // Posts com mais de 25 tarefas: busca todas as dele.
+  for (let i = 0; i < comMais.length && Date.now() < ateMs; i += 4) {
+    await Promise.all(
+      comMais.slice(i, i + 4).map(async (pid) => {
+        const ts = await lerTudo('tarefas', { property: env.notion.taskProps.post, relation: { contains: pid } });
+        await gravarPaginas('tarefas', ts, true);
+      }),
+    );
+  }
+  const lista = [...faltam];
+  for (let i = 0; i < lista.length && Date.now() < ateMs; i += 5) {
+    const pgs = await Promise.all(lista.slice(i, i + 5).map((id) => notionBruto.pages.retrieve({ page_id: id }).catch(() => null)));
+    await gravarPaginas('tarefas', pgs.filter((x: any) => x && !x.archived && !x.in_trash), true);
+  }
+  return Date.now() < ateMs;
 }
 
 /** Copia o que foi editado no Notion desde a última vez (com 2 min de folga). */
@@ -584,6 +688,47 @@ function estreitar(base: Base, f: any, q: any): { usou: boolean } {
 
 const LIMITE_LINHAS = 6000;
 
+/** Limite inferior de data (on_or_after/after/equals) que o filtro exige pra uma propriedade. */
+function pisoDeData(f: any, prop: string): string | null {
+  const conj: any[] = !f ? [] : Array.isArray(f.and) ? f.and : [f];
+  let piso: string | null = null;
+  for (const c of conj) {
+    if (c?.property === prop && c.date) {
+      const [k, v] = Object.entries(c.date)[0] ?? [];
+      if (typeof v === 'string' && (k === 'on_or_after' || k === 'after' || k === 'equals')) {
+        const d = v.length <= 10 ? v : new Date(ms(v)).toISOString().slice(0, 10);
+        if (!piso || d > piso) piso = d;
+      }
+    }
+  }
+  return piso;
+}
+
+/**
+ * A consulta cabe no recorte da cópia? Se puder trazer algo de antes de agosto,
+ * vai pro Notion (que tem o histórico inteiro).
+ */
+async function consultaNoRecorte(base: Base, f: any): Promise<boolean> {
+  if (base !== 'posts' && base !== 'tarefas') return true;
+  if (base === 'posts') return (pisoDeData(f, env.notion.postProps.data) ?? '') >= CORTE;
+  if ((pisoDeData(f, 'Data Entrega') ?? '') >= CORTE) return true;
+  // Tarefas de posts específicos: cabe se todos esses posts estão na cópia.
+  const conj: any[] = !f ? [] : Array.isArray(f.and) ? f.and : [f];
+  for (const c of conj) {
+    const rels: any[] = c?.property === env.notion.taskProps.post && c.relation?.contains
+      ? [c]
+      : Array.isArray(c?.or) && c.or.length && c.or.every((x: any) => x?.property === env.notion.taskProps.post && x.relation?.contains)
+        ? c.or
+        : [];
+    if (rels.length) {
+      const ids = rels.map((x) => x.relation.contains);
+      const tem = await postsNaCopia(ids);
+      if (ids.every((id) => tem.has(semTraco(id)))) return true;
+    }
+  }
+  return false;
+}
+
 /** Listas montadas há pouco (pra paginar sem refazer a leitura). */
 const listasRecentes = new Map<string, { ts: number; ordenadas: any[] }>();
 
@@ -619,6 +764,7 @@ export async function consultarNoEspelho(args: any, forcar = false): Promise<any
       if (lista && Date.now() - lista.ts < 120_000) return pedacoDaLista(lista.ordenadas, args);
       // Outro servidor começou a consulta: monta a lista de novo aqui (abaixo).
     }
+    if (!(await consultaNoRecorte(base, args.filter))) return null;
     const sb = await supabaseAdmin();
     // O construtor de consulta do Supabase muda a si mesmo a cada chamada: monta um novo a cada bloco.
     const montar = () =>
@@ -669,8 +815,7 @@ export async function paginaNoEspelho(pageId: string): Promise<any | null> {
 export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
   const fim = Date.now() + segundos * 1000;
   const est = await lerEstados();
-  // Pausada enquanto a cópia estiver desligada (o banco precisa de folga).
-  if (!mesmoDesligada && !Object.values(est).some((e: any) => e?.ligado)) return { pausada: true };
+  void mesmoDesligada;
   const out: Record<string, unknown> = {};
   await Promise.all(
     BASES.map(async (base) => {
