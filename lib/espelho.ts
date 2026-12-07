@@ -568,7 +568,6 @@ function estreitar(base: Base, f: any, q: any): { usou: boolean } {
       }
     } else if (c.status?.does_not_equal && (c.property === env.notion.taskProps.status || c.property === env.notion.postProps.status)) {
       q = q.or(`status.is.null,status.neq.${JSON.stringify(c.status.does_not_equal)}`);
-      if (base === 'tarefas') usou = true; // tarefas abertas já são um recorte bom
     } else if (c.status?.equals && (c.property === env.notion.taskProps.status || c.property === env.notion.postProps.status)) {
       q = q.eq('status', c.status.equals);
       usou = true;
@@ -580,7 +579,7 @@ function estreitar(base: Base, f: any, q: any): { usou: boolean } {
   return { usou, q } as any;
 }
 
-const LIMITE_LINHAS = 15000;
+const LIMITE_LINHAS = 6000;
 
 /** Listas montadas há pouco (pra paginar sem refazer a leitura). */
 const listasRecentes = new Map<string, { ts: number; ordenadas: any[] }>();
@@ -618,16 +617,21 @@ export async function consultarNoEspelho(args: any, forcar = false): Promise<any
       // Outro servidor começou a consulta: monta a lista de novo aqui (abaixo).
     }
     const sb = await supabaseAdmin();
-    let q = sb.from('notion_espelho').select('pagina').eq('base', base).eq('arquivado', false);
-    const r = estreitar(base, args.filter, q) as any;
-    q = r.q;
-    if (!r.usou && base === 'tarefas') return null; // ler as 54 mil tarefas não compensa
+    // O construtor de consulta do Supabase muda a si mesmo a cada chamada: monta um novo a cada bloco.
+    const montar = () =>
+      estreitar(base, args.filter, sb.from('notion_espelho').select('id,pagina').eq('base', base).eq('arquivado', false)) as any;
+    if (!montar().usou && base === 'tarefas') return null; // ler as 54 mil tarefas não compensa
+    // Lê em blocos de 500 pela ordem do id (sem OFFSET, que ficava lento e estourava o tempo do banco).
     const paginas: any[] = [];
-    for (let de = 0; ; de += 1000) {
-      const { data, error } = await q.range(de, de + 999);
+    let ultimo: string | null = null;
+    for (;;) {
+      let qq = montar().q.order('id').limit(500);
+      if (ultimo) qq = qq.gt('id', ultimo);
+      const { data, error } = await qq;
       if (error) throw new Error(error.message);
       paginas.push(...(data ?? []).map((x: any) => x.pagina));
-      if (!data || data.length < 1000) break;
+      if (!data || data.length < 500) break;
+      ultimo = data[data.length - 1].id;
       if (paginas.length > LIMITE_LINHAS) return null;
     }
     const filtradas = paginas.filter((pg) => avaliar(pg, args.filter));
