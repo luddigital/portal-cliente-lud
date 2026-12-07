@@ -318,7 +318,8 @@ function compararData(valor: string | null, cond: any): boolean {
   if (typeof alvo !== 'string') throw new NaoSei(`data ${k}`);
   // Filtro só com dia: compara o dia (como está escrito na data do Notion).
   const soDia = alvo.length <= 10;
-  const v = soDia ? valor.slice(0, 10) : null;
+  // O Notion compara o dia em UTC (21:22 de 22/11 em São Paulo conta como 23/11).
+  const v = soDia ? (valor.length <= 10 ? valor : new Date(ms(valor)).toISOString().slice(0, 10)) : null;
   const a = soDia ? alvo : null;
   const vm = ms(valor);
   const am = ms(alvo);
