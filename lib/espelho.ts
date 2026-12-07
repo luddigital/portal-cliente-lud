@@ -833,7 +833,20 @@ export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
       out.conteudo = { erro: e?.message };
     }
   })();
+  // Conferência de apagados a cada 30 min (o estado guarda quando foi a última).
+  const conferencia = (async () => {
+    try {
+      const { data } = await (await supabaseAdmin()).from('mensagens_padrao').select('texto').eq('chave', 'espelho_conferido_em').maybeSingle();
+      if (Date.now() - Number(data?.texto ?? 0) < 30 * 60_000) return;
+      if (!est.posts?.carga_completa || !est.tarefas?.carga_completa) return;
+      await (await supabaseAdmin()).from('mensagens_padrao').upsert({ chave: 'espelho_conferido_em', texto: String(Date.now()) });
+      out.conferencia = await conferirApagados();
+    } catch (e: any) {
+      out.conferencia = { erro: e?.message };
+    }
+  })();
   await Promise.all([
+    conferencia,
     conteudo,
     ...BASES.map(async (base) => {
       try {
@@ -977,4 +990,58 @@ export async function filhosNoEspelho(args: any, forcar = false): Promise<any | 
   } catch {
     return null;
   }
+}
+
+/**
+ * Conferência (a cada 30 min): o que foi apagado no Notion não aparece em "editados desde",
+ * então compara a lista do Notion com a cópia e tira da cópia o que sumiu de lá.
+ */
+export async function conferirApagados(): Promise<{ posts: number; tarefas: number }> {
+  const sb = await supabaseAdmin();
+  const out = { posts: 0, tarefas: 0 };
+  const idsCopia = async (base: Base, extra: (q: any) => any) => {
+    const ids: string[] = [];
+    let ultimo: string | null = null;
+    for (;;) {
+      let q = extra(sb.from('notion_espelho').select('id').eq('base', base).eq('arquivado', false)).order('id').limit(1000);
+      if (ultimo) q = q.gt('id', ultimo);
+      const { data } = await q;
+      ids.push(...(data ?? []).map((r: any) => r.id));
+      if (!data || data.length < 1000) break;
+      ultimo = data[data.length - 1].id;
+    }
+    return ids;
+  };
+  // Posts do recorte.
+  const pN = new Set((await lerTudo('posts', { property: env.notion.postProps.data, date: { on_or_after: CORTE } })).map((p) => p.id));
+  const pC = await idsCopia('posts', (q) => q.gte('data_principal', CORTE));
+  const sumiramP = pC.filter((id) => !pN.has(id));
+  // Tarefas abertas do recorte.
+  const fechados = ['Concluído', 'Cancelado', 'Reprovado', 'Excluída'];
+  const tN = new Set(
+    (
+      await lerTudo('tarefas', {
+        and: [{ property: 'Data Entrega', date: { on_or_after: CORTE } }, ...fechados.map((s) => ({ property: env.notion.taskProps.status, status: { does_not_equal: s } }))],
+      })
+    ).map((p) => p.id),
+  );
+  const tC = await idsCopia('tarefas', (q) => q.gte('data_principal', CORTE).not('status', 'in', `(${fechados.map((s) => `"${s}"`).join(',')})`));
+  const suspeitas = tC.filter((id) => !tN.has(id));
+  // Confirma uma a uma (pode ter só mudado): apagada some da cópia; mudada é atualizada.
+  const conferir = async (base: Base, ids: string[]) => {
+    for (let i = 0; i < ids.length; i += 5) {
+      await Promise.all(
+        ids.slice(i, i + 5).map(async (id) => {
+          const pg: any = await notionBruto.pages.retrieve({ page_id: id }).catch(() => null);
+          if (!pg || pg.archived || pg.in_trash) {
+            await sb.from('notion_espelho').update({ arquivado: true }).eq('id', id);
+            out[base === 'posts' ? 'posts' : 'tarefas']++;
+          } else await gravarPaginas(base, [pg]);
+        }),
+      );
+    }
+  };
+  await conferir('posts', sumiramP);
+  await conferir('tarefas', suspeitas);
+  return out;
 }
