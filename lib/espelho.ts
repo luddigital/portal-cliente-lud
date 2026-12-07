@@ -821,8 +821,17 @@ export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
   const est = await lerEstados();
   void mesmoDesligada;
   const out: Record<string, unknown> = {};
-  await Promise.all(
-    BASES.map(async (base) => {
+  const conteudo = (async () => {
+    // Conteúdo (blocos) dos posts ainda não copiado, em paralelo com o resto.
+    try {
+      if (est.posts?.carga_completa) out.conteudo = await copiarConteudosPendentes(fim);
+    } catch (e: any) {
+      out.conteudo = { erro: e?.message };
+    }
+  })();
+  await Promise.all([
+    conteudo,
+    ...BASES.map(async (base) => {
       try {
         out[base] = !est[base]?.carga_completa
           ? { carga: await carregarEmPartes(base, fim) }
@@ -831,16 +840,7 @@ export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
         out[base] = { erro: e?.message };
       }
     }),
-  );
-  // Conteúdo (blocos) dos posts que ainda não foi copiado, no tempo que sobrou.
-  try {
-    if (est.posts?.carga_completa && Date.now() < fim) {
-      const r = await copiarConteudosPendentes(fim);
-      out.conteudo = r;
-    }
-  } catch (e: any) {
-    out.conteudo = { erro: e?.message };
-  }
+  ]);
   return out;
 }
 
