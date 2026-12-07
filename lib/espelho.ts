@@ -330,7 +330,9 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
   // Tarefas: depois das fatias, completa com as tarefas antigas dos posts que estão na cópia.
   if (terminou && base === 'tarefas' && fat.x !== 'fim' && Date.now() < ateMs && (await lerEstados()).posts?.carga_completa) {
     try {
-      if (await completarTarefasDosPosts(ateMs)) fat.x = 'fim';
+      const prox = await completarTarefasDosPosts(ateMs, Number(fat.xi ?? 0) || 0);
+      if (prox < 0) fat.x = 'fim';
+      else fat.xi = String(prox);
     } catch (e: any) {
       console.warn('[espelho] tarefas dos posts:', e?.message);
     }
@@ -341,7 +343,7 @@ export async function carregarEmPartes(base: Base, ateMs: number): Promise<{ lid
 }
 
 /** Tarefas que os posts da cópia apontam (campo Tarefas) e ainda não estão nela. true = terminou. */
-async function completarTarefasDosPosts(ateMs: number): Promise<boolean> {
+async function completarTarefasDosPosts(ateMs: number, deOnde = 0): Promise<number> {
   const sb = await supabaseAdmin();
   const posts: any[] = [];
   let ultimo: string | null = null;
@@ -374,9 +376,11 @@ async function completarTarefasDosPosts(ateMs: number): Promise<boolean> {
     const pgs = await Promise.all(lista.slice(i, i + 8).map((id) => notionBruto.pages.retrieve({ page_id: id }).catch(() => null)));
     await gravarPaginas('tarefas', pgs.filter((x: any) => x && !x.archived && !x.in_trash), true);
   }
-  if (Date.now() >= ateMs) return false;
-  // Posts com mais de 25 tarefas: busca todas as dele (as que não aparecem no campo).
-  for (let i = 0; i < comMais.length && Date.now() < ateMs; i += 4) {
+  if (Date.now() >= ateMs) return deOnde;
+  // Posts com mais de 25 tarefas: busca todas as dele (as que não aparecem no campo). Continua de onde parou.
+  comMais.sort();
+  let i = deOnde;
+  for (; i < comMais.length && Date.now() < ateMs; i += 4) {
     await Promise.all(
       comMais.slice(i, i + 4).map(async (pid) => {
         const ts = await lerTudo('tarefas', { property: env.notion.taskProps.post, relation: { contains: pid } });
@@ -384,7 +388,7 @@ async function completarTarefasDosPosts(ateMs: number): Promise<boolean> {
       }),
     );
   }
-  return Date.now() < ateMs;
+  return i >= comMais.length ? -1 : i;
 }
 
 /** Copia o que foi editado no Notion desde a última vez (com 2 min de folga). */
