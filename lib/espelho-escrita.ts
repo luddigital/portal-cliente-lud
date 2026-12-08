@@ -335,15 +335,18 @@ export async function criarCadeiaDeProducao(postId: string, propPost: string, gr
   if ((atuais ?? []).some((r: any) => ordemNum(r.pagina) >= 10)) return 0; // já está em produção
 
   // Post de origem: o mais recente do mesmo projeto que já tem a cadeia.
-  const { data: candidatos } = await sb
+  // Posts do projeto que já têm "Conferir Postagem" (cadeia completa), do mais recente pro mais antigo.
+  const { data: comCadeia } = await sb
     .from('notion_espelho')
-    .select('id,data_principal')
-    .eq('base', 'posts')
+    .select('rel_post,data_principal')
+    .eq('base', 'tarefas')
     .eq('rel_projeto', post.rel_projeto)
-    .neq('id', postId)
+    .eq('titulo', 'Conferir Postagem')
     .eq('arquivado', false)
+    .not('rel_post', 'is', null)
     .order('data_principal', { ascending: false })
-    .limit(15);
+    .limit(10);
+  const candidatos = (comCadeia ?? []).map((r: any) => ({ id: r.rel_post, data_principal: r.data_principal })).filter((c: any) => c.id !== postId);
   let origem: { post: any; tarefas: any[] } | null = null;
   for (const c of candidatos ?? []) {
     const { data: ts } = await sb.from('notion_espelho').select('pagina').eq('base', 'tarefas').eq('rel_post', c.id).eq('arquivado', false);
