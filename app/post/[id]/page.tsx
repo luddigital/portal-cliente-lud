@@ -107,8 +107,8 @@ function fmtData(iso: string | null): string {
 
 /** Histórico de comentários do post — discreto, no fim da página. */
 async function HistoricoComentarios({ postId }: { postId: string }) {
-  // Nota interna da equipe nunca aparece aqui.
-  const comentarios = (await lerComentariosDoPost(postId)).filter((c) => !c.texto.trim().startsWith('🔒'));
+  // Nota interna da equipe nunca aparece aqui (nem os pedidos de alteração pra equipe, 🛠, de antes de virarem nota interna).
+  const comentarios = (await lerComentariosDoPost(postId)).filter((c) => !/^(🔒|🛠)/u.test(c.texto.trim()));
   return <HistoricoBox comentarios={comentarios} />;
 }
 
