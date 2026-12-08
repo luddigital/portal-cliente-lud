@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-/** Entregar a arte: cola o link (Drive/Canva), põe no post e conclui a tarefa (vai pra aprovação). */
+/** Entregar a arte: cola o link do Drive, põe no post e conclui a tarefa (vai pra aprovação). */
 export function AcoesArte({ tarefaId, jaTemArte }: { tarefaId: string; jaTemArte: boolean }) {
   const router = useRouter();
   const [url, setUrl] = useState('');
@@ -48,7 +48,7 @@ export function AcoesArte({ tarefaId, jaTemArte }: { tarefaId: string; jaTemArte
         <input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Cole o link do Drive ou do Canva"
+          placeholder="Cole o link do Drive"
           className="rounded-[12px] border border-[#E2E2E5] px-3 py-2.5 text-[13px] font-medium tracking-normal text-[#111113] outline-none focus:border-[#111113]"
         />
       </label>
