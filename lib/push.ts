@@ -1,6 +1,5 @@
+import { notionCliente } from './notion';
 import webpush from 'web-push';
-import { fetchDoNotion } from './notionFetch';
-import { Client } from '@notionhq/client';
 import { env } from './env';
 
 export type PushSubscription = {
@@ -8,7 +7,8 @@ export type PushSubscription = {
   keys: { p256dh: string; auth: string };
 };
 
-const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+// Passa pela cópia do Supabase (lib/espelho.ts).
+const notion = notionCliente;
 const PUSH_PROP = 'Push Subscriptions';
 
 let vapidConfigured = false;

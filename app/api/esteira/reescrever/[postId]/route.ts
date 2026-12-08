@@ -1,9 +1,7 @@
-import { fetchDoNotion } from '@/lib/notionFetch';
 import { NextResponse } from 'next/server';
-import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
-import { getColaboradorByEmail, lerCopyDoPost } from '@/lib/notion';
+import { getColaboradorByEmail, lerCopyDoPost, notionCliente } from '@/lib/notion';
 import { reescreverCopyComClaude } from '@/lib/reescreverCopy';
 
 export const runtime = 'nodejs';
@@ -59,7 +57,8 @@ export async function POST(
       );
     }
 
-    const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+    // Passa pela cópia do Supabase (lib/espelho.ts).
+    const notion = notionCliente;
 
     // Puxa dados do post (título + cliente via projeto)
     const page = (await notion.pages.retrieve({

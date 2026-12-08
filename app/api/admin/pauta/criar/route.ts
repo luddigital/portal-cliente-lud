@@ -1,6 +1,4 @@
-import { fetchDoNotion } from '@/lib/notionFetch';
 import { NextResponse } from 'next/server';
-import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import {
@@ -10,13 +8,13 @@ import {
   atualizarSelectDoPost,
   criarPostVazio,
   invalidarCachesAposMudanca,
-  tipoDaPropDoPost,
-} from '@/lib/notion';
+  tipoDaPropDoPost, notionCliente } from '@/lib/notion';
 import { supabaseAdmin } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
 
-const notionRaw = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+// Passa pela cópia do Supabase (lib/espelho.ts).
+const notionRaw = notionCliente;
 
 /** Relation ou select, detectado pelo tipo da prop no Notion (igual a /api/pauta/[postId]/props). */
 async function salvarProp(postId: string, propriedade: string, valor: string | null) {

@@ -1,6 +1,4 @@
-import { fetchDoNotion } from '@/lib/notionFetch';
 import { NextResponse } from 'next/server';
-import { Client } from '@notionhq/client';
 import {
   TAREFAS_CATEGORIAS,
   categoriaDaTarefa,
@@ -8,8 +6,7 @@ import {
   findProjetosByEmail,
   getNomeDoCliente,
   invalidarCachesAposMudanca,
-  semTarefasDePost,
-} from '@/lib/notion';
+  semTarefasDePost, notionCliente } from '@/lib/notion';
 import { sendAvisoTarefas } from '@/lib/mail';
 import { sendPush } from '@/lib/push';
 import { env } from '@/lib/env';
@@ -18,7 +15,8 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
-const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+// Passa pela cópia do Supabase (lib/espelho.ts).
+const notion = notionCliente;
 
 /**
  * Cron de notificação: varre tarefas que ficaram disponíveis pro cliente

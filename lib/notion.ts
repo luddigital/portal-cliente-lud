@@ -5,7 +5,8 @@ import { unstable_cache, revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { env } from './env';
 import { lerProjetosOcultosDoCliente } from './supabase';
-import { consultarNoEspelho, conteudoMudouPorBloco, espelharDepoisDeGravar, filhosNoEspelho, paginaNoEspelho } from './espelho';
+import { consultarNoEspelho, conteudoMudouPorBloco, espelharDepoisDeGravar, filhosNoEspelho, gravarDireto, notionDesligado, paginaNoEspelho } from './espelho';
+import { anexarBlocos, apagarBloco, atualizarBloco, atualizarPaginaNaCopia, criarPaginaNaCopia, lerPagina as lerPaginaDaCopia } from './espelho-escrita';
 import {
   ehPostDoPortal,
   ehTarefaDoPortal,
@@ -300,17 +301,29 @@ const notion = {
   pages: {
     ..._notionRaw.pages,
     retrieve: (async (args: any) => {
+      if (args?.page_id && (await notionDesligado())) {
+        const p = await lerPaginaDaCopia(args.page_id);
+        if (p && !p.pagina.archived) return p.pagina;
+      }
       const doEspelho = args?.page_id ? await paginaNoEspelho(args.page_id) : null;
       if (doEspelho) return doEspelho;
       return comRetry(() => _notionRaw.pages.retrieve(args), 4, 'página');
     }) as typeof _notionRaw.pages.retrieve,
     // Gravou no Notion: atualiza a cópia na hora (sem esperar a sincronização do minuto).
     update: (async (args: any) => {
+      if (await notionDesligado()) {
+        const naCopia = await atualizarPaginaNaCopia(args, gravarDireto);
+        if (naCopia) return naCopia;
+      }
       const pg = await _notionRaw.pages.update(args);
       await espelharDepoisDeGravar(pg);
       return pg;
     }) as typeof _notionRaw.pages.update,
     create: (async (args: any) => {
+      if (await notionDesligado()) {
+        const naCopia = await criarPaginaNaCopia(args, gravarDireto);
+        if (naCopia) return naCopia;
+      }
       const pg = await _notionRaw.pages.create(args);
       await espelharDepoisDeGravar(pg);
       return pg;
@@ -327,17 +340,33 @@ const notion = {
         return comRetry(() => _notionRaw.blocks.children.list(args), 4, 'blocos');
       }) as typeof _notionRaw.blocks.children.list,
       append: (async (args: any) => {
+        if (await notionDesligado()) {
+          try {
+            const criados = await anexarBlocos(args.block_id, args.children ?? [], undefined, args.after);
+            return { object: 'list', results: criados, next_cursor: null, has_more: false, type: 'block', block: {} };
+          } catch (e: any) {
+            if (!/fora da cópia/.test(e?.message ?? '')) throw e;
+          }
+        }
         const r = await _notionRaw.blocks.children.append(args);
         await conteudoMudouPorBloco(args.block_id);
         return r;
       }) as typeof _notionRaw.blocks.children.append,
     },
     update: (async (args: any) => {
+      if (await notionDesligado()) {
+        const b = await atualizarBloco(args);
+        if (b) return b;
+      }
       const r = await _notionRaw.blocks.update(args);
       await conteudoMudouPorBloco(args.block_id);
       return r;
     }) as typeof _notionRaw.blocks.update,
     delete: (async (args: any) => {
+      if (await notionDesligado()) {
+        const b = await apagarBloco(args.block_id);
+        if (b) return b;
+      }
       const r = await _notionRaw.blocks.delete(args);
       await conteudoMudouPorBloco(args.block_id);
       return r;
@@ -347,6 +376,22 @@ const notion = {
   users: _notionRaw.users,
   search: _notionRaw.search.bind(_notionRaw),
 };
+
+/**
+ * Cliente pras rotas que falavam direto com o Notion: passa pela cópia (lê e, com o
+ * Notion desligado, grava nela), sem os filtros extras que as telas usam.
+ */
+export const notionCliente = {
+  ...notion,
+  databases: {
+    ...notion.databases,
+    query: (async (args: any) => {
+      const doEspelho = await consultarNoEspelho(args).catch(() => null);
+      if (doEspelho) return doEspelho;
+      return comRetry(() => _notionRaw.databases.query(args), 4, `query ${nomeDaBase(args?.database_id)}`);
+    }) as typeof _notionRaw.databases.query,
+  },
+} as unknown as typeof _notionRaw;
 
 // Cache em memória de page retrieves (TTL 5 min). Páginas Notion (projetos,
 // formatos, posts) raramente mudam — esse cache transforma vários round-trips

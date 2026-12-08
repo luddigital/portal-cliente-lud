@@ -1,14 +1,11 @@
-import { fetchDoNotion } from '@/lib/notionFetch';
 import { NextResponse } from 'next/server';
-import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import {
   listarTarefasDaEsteira,
   lerBriefingDoPost,
   type CardEsteiraNotion,
-  type CopyDoPost,
-} from '@/lib/notion';
+  type CopyDoPost, notionCliente } from '@/lib/notion';
 import { produzirCopyDoZeroComClaude } from '@/lib/reescreverCopy';
 
 export const runtime = 'nodejs';
@@ -69,7 +66,8 @@ async function handle(
   const dryRun = body.dryRun === true;
   const limite = Math.max(1, Math.min(60, body.limite ?? 60));
 
-  const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+  // Passa pela cópia do Supabase (lib/espelho.ts).
+  const notion = notionCliente;
   const inicio = Date.now();
 
   // Puxa cards da Fila (Briefing & Copy pronto pra produzir)

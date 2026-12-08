@@ -255,6 +255,7 @@ type Estado = {
   marca_editado: string | null;
   ligado: boolean;
   regras?: boolean;
+  notion_desligado?: boolean;
 };
 
 export async function lerEstados(): Promise<Record<Base, Estado>> {
@@ -435,10 +436,36 @@ async function estadoRapido(): Promise<Record<Base, Estado> | null> {
   return estadoMem.v;
 }
 
+/** Notion desligado: a cópia é o original (grava e lê só aqui). */
+export async function notionDesligado(): Promise<boolean> {
+  return !!(await estadoRapido())?.posts?.notion_desligado;
+}
+
+/** Grava uma página que o portal mudou (com o Notion desligado) e refaz as regras do post. */
+export async function gravarDireto(base: Base, pg: any): Promise<void> {
+  await gravarPaginas(base, [pg], true);
+  // "Botão Produzir Post" concluído: cria a cadeia de produção (era automação do Notion).
+  if (
+    base === 'tarefas' &&
+    textoDe(pg.properties?.['Tarefa']?.title).trim() === 'Botão Produzir Post' &&
+    pg.properties?.[env.notion.taskProps.status]?.status?.name === 'Concluído'
+  ) {
+    const pid = pg.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id;
+    if (pid) {
+      const { criarCadeiaDeProducao } = await import('./espelho-escrita');
+      await criarCadeiaDeProducao(comTraco(pid), env.notion.taskProps.post, (b: any, p: any) => gravarPaginas(b, [p], true));
+    }
+  }
+  const postId = base === 'posts' ? pg.id : base === 'tarefas' ? pg.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id : null;
+  if (postId) await recalcularPost(postId, true);
+}
+
 /** Espelho pronto pra responder: ligado, carga completa e sincronizado há menos de 10 min. */
 export async function espelhoPronto(base: Base, forcar = false): Promise<boolean> {
   const est = (await estadoRapido())?.[base];
   if (!est || !est.carga_completa) return false;
+  // Notion desligado: a cópia é o original, não depende de sincronizar.
+  if ((await estadoRapido())?.posts?.notion_desligado) return true;
   if (!est.ligado && !forcar) return false;
   return !!est.ultima_sync && Date.now() - Date.parse(est.ultima_sync) < 10 * 60_000;
 }
@@ -827,6 +854,8 @@ export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
   const fim = Date.now() + segundos * 1000;
   const est = await lerEstados();
   void mesmoDesligada;
+  // Notion desligado: não puxa mais nada de lá (a cópia é o original).
+  if (est.posts?.notion_desligado) return { notion_desligado: true };
   const out: Record<string, unknown> = {};
   const conteudo = (async () => {
     // Conteúdo (blocos) dos posts ainda não copiado, em paralelo com o resto.
@@ -981,9 +1010,19 @@ async function conteudoLigado(): Promise<boolean> {
 export async function filhosNoEspelho(args: any, forcar = false): Promise<any | null> {
   try {
     if (!args?.block_id || args.start_cursor) return null;
-    if (!forcar && !(await conteudoLigado())) return null;
+    const desligado = await notionDesligado();
+    if (!forcar && !desligado && !(await conteudoLigado())) return null;
     const sb = await supabaseAdmin();
     const id = comTraco(args.block_id);
+    if (desligado) {
+      const { data: linha } = await sb.from('notion_blocos').select('filhos').eq('pai_id', id).maybeSingle();
+      if (linha) return { object: 'list', results: linha.filhos, next_cursor: null, has_more: false, type: 'block', block: {} };
+      // Página (ou bloco) da cópia sem filhos guardados: vazio. Fora da cópia: Notion (arquivo).
+      const { data: pg } = await sb.from('notion_espelho').select('id').eq('id', id).maybeSingle();
+      const { data: dentro } = pg ? { data: [1] } : await sb.from('notion_blocos').select('pai_id').contains('filhos', [{ id }]).limit(1);
+      if (pg || dentro?.length) return { object: 'list', results: [], next_cursor: null, has_more: false, type: 'block', block: {} };
+      return null;
+    }
     const { data } = await sb.from('notion_blocos').select('filhos').eq('pai_id', id).maybeSingle();
     if (data) return { object: 'list', results: data.filhos, next_cursor: null, has_more: false, type: 'block', block: {} };
     // Página copiada sem nenhum bloco: lista vazia.

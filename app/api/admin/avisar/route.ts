@@ -1,13 +1,10 @@
-import { fetchDoNotion } from '@/lib/notionFetch';
 import { NextResponse } from 'next/server';
-import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import {
   findProjetosByEmail,
   getNomeDoCliente,
   listTarefasPendentesPorCategoria,
-  CATEGORIA_LABEL,
-} from '@/lib/notion';
+  CATEGORIA_LABEL, notionCliente } from '@/lib/notion';
 import { sendAvisoTarefas } from '@/lib/mail';
 import { sendPush } from '@/lib/push';
 import { env } from '@/lib/env';
@@ -50,7 +47,8 @@ export async function POST(req: Request): Promise<Response> {
       return body.emails.map((e) => e.trim().toLowerCase());
     }
     // Sem lista: pega todos clientes do banco
-    const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+    // Passa pela cópia do Supabase (lib/espelho.ts).
+    const notion = notionCliente;
     const out: string[] = [];
     let cursor: string | undefined;
     do {

@@ -1,13 +1,10 @@
-import { fetchDoNotion } from '@/lib/notionFetch';
 import { NextResponse } from 'next/server';
-import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import {
   getColaboradorByEmail,
   lerBriefingDoPost,
-  type CopyDoPost,
-} from '@/lib/notion';
+  type CopyDoPost, notionCliente } from '@/lib/notion';
 import { produzirCopyDoZeroComClaude } from '@/lib/reescreverCopy';
 
 export const runtime = 'nodejs';
@@ -35,7 +32,8 @@ export async function POST(
     if (!ehAdmin && !ehColaborador)
       return NextResponse.json({ error: 'sem permissão' }, { status: 403 });
 
-    const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+    // Passa pela cópia do Supabase (lib/espelho.ts).
+    const notion = notionCliente;
 
     // Puxa título + cliente
     const page = (await notion.pages.retrieve({
