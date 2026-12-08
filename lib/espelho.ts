@@ -168,15 +168,22 @@ async function dentroDoRecorte(base: Base, paginas: any[]): Promise<{ dentro: an
   return { dentro, fora };
 }
 
-export async function gravarPaginas(base: Base, paginas: any[], semRecorte = false): Promise<void> {
-  const validas = paginas.filter((p) => p?.object === 'page' && p.properties);
-  const { dentro, fora } = semRecorte ? { dentro: validas, fora: [] as any[] } : await dentroDoRecorte(base, validas);
+export async function gravarPaginas(base: Base, paginas: any[], semRecorte = false, doPortal = false): Promise<void> {
+  let validas = paginas.filter((p) => p?.object === 'page' && p.properties);
   const sb = await supabaseAdmin();
+  // Notion desligado: o que o portal já mexeu é dele; o que vem do Notion não passa por cima.
+  if (!doPortal && validas.length && (await notionDesligado())) {
+    const ids = validas.map((p) => p.id);
+    const { data } = await sb.from('notion_espelho').select('id').in('id', ids).eq('dono_portal', true);
+    const doPortalJa = new Set((data ?? []).map((r: any) => r.id));
+    validas = validas.filter((p) => !doPortalJa.has(p.id));
+  }
+  const { dentro, fora } = semRecorte ? { dentro: validas, fora: [] as any[] } : await dentroDoRecorte(base, validas);
   // Saiu do recorte (ex.: data mudou pra antes de agosto): tira da cópia.
   if (fora.length) {
     await sb.from('notion_espelho').delete().in('id', fora.map((p) => p.id));
   }
-  const linhas = dentro.map((p) => linhaDaPagina(base, p));
+  const linhas = dentro.map((p) => ({ ...linhaDaPagina(base, p), ...(doPortal ? { dono_portal: true } : {}) }));
   if (!linhas.length) return;
   // Lotes pequenos: lote grande de páginas estourava o tempo limite do banco.
   for (let i = 0; i < linhas.length; i += 25) {
@@ -443,7 +450,7 @@ export async function notionDesligado(): Promise<boolean> {
 
 /** Grava uma página que o portal mudou (com o Notion desligado) e refaz as regras do post. */
 export async function gravarDireto(base: Base, pg: any): Promise<void> {
-  await gravarPaginas(base, [pg], true);
+  await gravarPaginas(base, [pg], true, true);
   // "Botão Produzir Post" concluído: cria a cadeia de produção (era automação do Notion).
   if (
     base === 'tarefas' &&
@@ -453,7 +460,7 @@ export async function gravarDireto(base: Base, pg: any): Promise<void> {
     const pid = pg.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id;
     if (pid) {
       const { criarCadeiaDeProducao } = await import('./espelho-escrita');
-      await criarCadeiaDeProducao(comTraco(pid), env.notion.taskProps.post, (b: any, p: any) => gravarPaginas(b, [p], true));
+      await criarCadeiaDeProducao(comTraco(pid), env.notion.taskProps.post, (b: any, p: any) => gravarPaginas(b, [p], true, true));
     }
   }
   const postId = base === 'posts' ? pg.id : base === 'tarefas' ? pg.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id : null;
@@ -854,8 +861,6 @@ export async function rodarEspelho(segundos = 50, mesmoDesligada = false) {
   const fim = Date.now() + segundos * 1000;
   const est = await lerEstados();
   void mesmoDesligada;
-  // Notion desligado: não puxa mais nada de lá (a cópia é o original).
-  if (est.posts?.notion_desligado) return { notion_desligado: true };
   const out: Record<string, unknown> = {};
   const conteudo = (async () => {
     // Conteúdo (blocos) dos posts ainda não copiado, em paralelo com o resto.
@@ -937,9 +942,15 @@ export async function copiarConteudo(paginaId: string): Promise<void> {
 
 /** Conteúdo mudou (no Notion ou pelo portal): apaga a cópia dele; volta na próxima rodada. */
 export async function conteudoMudou(paginaIds: string[]): Promise<void> {
-  const ids = [...new Set(paginaIds.filter(Boolean).map(comTraco))];
+  let ids = [...new Set(paginaIds.filter(Boolean).map(comTraco))];
   if (!ids.length) return;
   const sb = await supabaseAdmin();
+  if (await notionDesligado()) {
+    const { data } = await sb.from('notion_espelho').select('id').in('id', ids).eq('dono_portal', true);
+    const dele = new Set((data ?? []).map((r: any) => r.id));
+    ids = ids.filter((i) => !dele.has(i));
+    if (!ids.length) return;
+  }
   await sb.from('notion_blocos').delete().in('pagina_id', ids);
   await sb.from('notion_espelho').update({ conteudo_em: null }).in('id', ids);
 }

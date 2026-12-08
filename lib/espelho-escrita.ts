@@ -188,6 +188,7 @@ async function filhosDe(paiId: string): Promise<{ pagina_id: string; filhos: any
 
 async function salvarFilhos(paiId: string, paginaId: string, filhos: any[]) {
   const sb = await supabaseAdmin();
+  await sb.from('notion_espelho').update({ dono_portal: true }).eq('id', paginaId);
   const { error } = await sb.from('notion_blocos').upsert({ pai_id: paiId, pagina_id: paginaId, filhos, atualizado_em: new Date().toISOString() }, { onConflict: 'pai_id' });
   if (error) throw new Error(`blocos: ${error.message}`);
 }
@@ -222,7 +223,7 @@ export async function anexarBlocos(paiId: string, novos: any[], paginaIdConhecid
   await salvarFilhos(paiId, paginaId, lista);
   // O pai passa a ter filhos (se for um bloco).
   if (!linha && paiId !== paginaId) await marcarTemFilhos(paiId, true);
-  await sb.from('notion_espelho').update({ conteudo_em: new Date().toISOString() }).eq('id', paginaId);
+  await sb.from('notion_espelho').update({ conteudo_em: new Date().toISOString(), dono_portal: true }).eq('id', paginaId);
   return criados;
 }
 
