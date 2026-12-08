@@ -1598,10 +1598,31 @@ export function PreviaPostModal({
                       {/* Direita: arte e programação; na Aprovação | Arte, os comentários (a arte vai pro meio) */}
                       <div className={`flex min-w-0 flex-col gap-3 lg:sticky lg:self-start lg:overflow-y-auto lg:pb-4 ${pagina ? 'lg:top-[72px] lg:max-h-[calc(100vh-88px)]' : 'lg:top-0 lg:max-h-[calc(100vh-140px)]'}`}>
                         {aprovandoArte ? (
-                          <div className="flex flex-col gap-3 rounded-[18px] border border-[#E9E9EB] bg-white p-4">
-                            <b className="text-[15px] font-extrabold">Pedir alteração</b>
-                            {blocoAlteracao(true)}
-                          </div>
+                          <>
+                            {(() => {
+                              // O que o designer escreveu (entrega da alteração, comentários): as notas internas mais recentes.
+                              const doTime = (preview.notas ?? [])
+                                .filter((n) => n.tipo === 'interna' && !/^🛠/.test((n.corpo ?? '').trim()))
+                                .sort((a, b) => String(b.quando).localeCompare(String(a.quando)))
+                                .slice(0, 3);
+                              if (!doTime.length) return null;
+                              return (
+                                <div className="flex flex-col gap-2 rounded-[18px] border border-[#E9E9EB] bg-white p-4">
+                                  <b className="text-[15px] font-extrabold">Do designer</b>
+                                  {doTime.map((n) => (
+                                    <div key={n.id} className="rounded-[12px] bg-[#FAFAFA] px-3 py-2.5">
+                                      <p className="text-[11.5px] font-semibold text-[#8A8A90]">{quandoNota(n.quando)}</p>
+                                      <p className="mt-1 whitespace-pre-wrap text-[13.5px] leading-[1.55] text-[#26262B]">{n.corpo}</p>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                            <div className="flex flex-col gap-3 rounded-[18px] border border-[#E9E9EB] bg-white p-4">
+                              <b className="text-[15px] font-extrabold">Pedir alteração</b>
+                              {blocoAlteracao(true)}
+                            </div>
+                          </>
                         ) : (
                           <div id="secao-arte" className="flex scroll-mt-4 flex-col gap-3">
                             {colunaArte}
