@@ -47,6 +47,8 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
     listarArtesEntregues(filtroPessoa, ARTE_NO_PORTAL_DESDE).catch(() => [] as ArteEntregue[]),
   ]);
   const hoje = hojeEmSaoPaulo();
+  // Só quem tem arte aberta agora (quem saiu do time, como o Esdras, não aparece no Ver como).
+  const designersAtivos = designers.filter((d) => d.pessoaUserId && tarefas.some((t) => t.pessoaId === d.pessoaUserId));
   const handle = new Map(projetos.map((p) => [semTraco(p.id), nomeCurtoDoProjeto(p.nome)]));
   const hDe = (id: string | null) => handle.get(semTraco(id)) ?? '—';
 
@@ -231,10 +233,10 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
             <p className="text-[12.5px] font-bold text-[#46464B]">{hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1)}</p>
             <h1 className="text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em]">{quem === 'todas' && ver === 'artes' ? 'Artes' : titulo}</h1>
           </div>
-          {ehAdmin && designers.length > 0 && (
+          {ehAdmin && designersAtivos.length > 0 && (
             <nav aria-label="Ver como" className="flex items-center gap-1 rounded-[12px] bg-[#F0F0F1] p-1 text-[12.5px]">
               <span className="px-2 font-semibold text-[#636369]">Ver como</span>
-              {[{ id: '', nome: 'Eu' }, ...designers.map((d) => ({ id: d.id.replace(/-/g, ''), nome: d.nome.trim().split(' ')[0] }))].map((d) => {
+              {[{ id: '', nome: 'Eu' }, ...designersAtivos.map((d) => ({ id: d.id.replace(/-/g, ''), nome: d.nome.trim().split(' ')[0] }))].map((d) => {
                 const ativo = d.id ? como?.id.replace(/-/g, '') === d.id : !como;
                 const p = new URLSearchParams({ ...(ver !== 'artes' ? { ver } : {}), ...(d.id ? { como: d.id } : {}) });
                 return (
