@@ -1058,7 +1058,9 @@ export async function conferirApagados(): Promise<{ posts: number; tarefas: numb
     const ids: string[] = [];
     let ultimo: string | null = null;
     for (;;) {
-      let q = extra(sb.from('notion_espelho').select('id').eq('base', base).eq('arquivado', false)).order('id').limit(1000);
+      // O que é do portal (mexido/criado com o Notion desligado) não existe ou está velho no Notion:
+      // nunca sai da cópia por essa conferência.
+      let q = extra(sb.from('notion_espelho').select('id').eq('base', base).eq('arquivado', false).or('dono_portal.is.null,dono_portal.eq.false')).order('id').limit(1000);
       if (ultimo) q = q.gt('id', ultimo);
       const { data } = await q;
       ids.push(...(data ?? []).map((r: any) => r.id));
