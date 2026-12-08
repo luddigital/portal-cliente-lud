@@ -7,6 +7,7 @@ import { consultarNoEspelho, filhosNoEspelho, idsDasBases, lerEstados, recalcula
 import { supabaseAdmin } from '@/lib/supabase';
 import { semTarefasDePost } from '@/lib/notion';
 import { processarComandos } from '@/lib/comandos-notion';
+import { limparCadeiasDuplicadas } from '@/lib/cadeias-duplicadas';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -128,6 +129,11 @@ export async function POST(req: Request) {
   const sb = await supabaseAdmin();
   if (typeof body?.ligar === 'boolean') {
     await sb.from('notion_espelho_estado').update({ ligado: body.ligar }).in('base', body.bases ?? ['posts', 'tarefas', 'projetos', 'clientes', 'entregas', 'acessos', 'prestadores']);
+  }
+  // {duplicadas: 'ver' | 'limpar'}: tarefas abertas de cadeias repetidas (ver lib/cadeias-duplicadas).
+  // 'limpar' só quando a Luiza pede (botão no admin).
+  if (body?.duplicadas) {
+    return NextResponse.json({ duplicadas: await limparCadeiasDuplicadas(body.duplicadas === 'limpar', body.postId ?? null) });
   }
   if (body?.comandos) {
     return NextResponse.json({ comandos: await processarComandos() });
