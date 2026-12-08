@@ -28,8 +28,9 @@ function getDrive() {
 }
 
 // Cache de metadata in-memory (1h). Suficiente pra carregar vídeo + seek.
-type MetaCache = { mimeType: string; size: number | null; ts: number };
-const META_TTL_MS = 60 * 60_000;
+// TTL curto: quando o designer troca a capa no Drive (mesmo arquivo, versão nova), o portal precisa ver logo.
+type MetaCache = { mimeType: string; size: number | null; versao: string; ts: number };
+const META_TTL_MS = 60_000;
 const metaCache = new Map<string, MetaCache>();
 
 /** Fallback de mimeType pela extensão quando o Drive devolve
@@ -60,7 +61,7 @@ async function getMetadataCached(fileId: string): Promise<MetaCache> {
   const drive = getDrive();
   const res = await drive.files.get({
     fileId,
-    fields: 'mimeType,size,name',
+    fields: 'mimeType,size,name,version,modifiedTime,md5Checksum',
     supportsAllDrives: true,
   });
   let mimeType = res.data.mimeType ?? 'application/octet-stream';
@@ -74,6 +75,7 @@ async function getMetadataCached(fileId: string): Promise<MetaCache> {
   const meta: MetaCache = {
     mimeType,
     size: res.data.size ? Number(res.data.size) : null,
+    versao: String(res.data.md5Checksum ?? res.data.version ?? res.data.modifiedTime ?? ''),
     ts: Date.now(),
   };
   metaCache.set(fileId, meta);
@@ -105,6 +107,13 @@ export async function GET(
   }
 
   const range = req.headers.get('range') ?? undefined;
+
+  // Versão do arquivo como ETag: o navegador pergunta toda vez e, se não mudou, recebe 304 (rápido).
+  // Antes ficava 1h guardado no navegador e a capa nova demorava a aparecer.
+  const etag = meta.versao ? `"${fileId}-${meta.versao}"` : null;
+  if (etag && !range && req.headers.get('if-none-match') === etag) {
+    return new Response(null, { status: 304, headers: { ETag: etag, 'Cache-Control': 'private, no-cache' } });
+  }
 
   let driveRes: any;
   try {
@@ -142,8 +151,9 @@ export async function GET(
   // `private` (cache só no browser do próprio usuário autenticado).
   const headers: Record<string, string> = {
     'Content-Type': meta.mimeType,
-    'Cache-Control': 'private, max-age=3600',
+    'Cache-Control': 'private, no-cache',
     'Accept-Ranges': 'bytes',
+    ...(etag ? { ETag: etag } : {}),
   };
   const respHeaders: Record<string, any> = driveRes.headers ?? {};
   if (respHeaders['content-range'])
