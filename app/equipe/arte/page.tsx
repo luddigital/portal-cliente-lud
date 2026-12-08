@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
-import { ARTE_NO_PORTAL_DESDE, ehDaEquipe, listarArtesEntregues, type ArteEntregue } from '@/lib/equipe';
+import { ALTERACOES_NO_PORTAL_DESDE, ARTE_NO_PORTAL_DESDE, ehDaEquipe, listarArtesEntregues, type ArteEntregue } from '@/lib/equipe';
 import { getColaboradorById, listAllProjetos, listarTarefasDeArte, type TarefaDeArte } from '@/lib/notion';
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
 import { hojeEmSaoPaulo } from '@/lib/lembrete-aprovacao';
@@ -70,7 +70,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   const ver = (['alteracoes', 'aprovacao', 'entregues'].includes(searchParams.ver ?? '') ? searchParams.ver : 'artes') as 'artes' | 'alteracoes' | 'aprovacao' | 'entregues';
 
   const [tarefas, projetos, entregues] = await Promise.all([
-    listarTarefasDeArte(ARTE_NO_PORTAL_DESDE),
+    listarTarefasDeArte(ALTERACOES_NO_PORTAL_DESDE),
     listAllProjetos().catch(() => []),
     listarArtesEntregues(filtroPessoa, ARTE_NO_PORTAL_DESDE).catch(() => [] as ArteEntregue[]),
   ]);
@@ -80,7 +80,10 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
 
   const cliente = searchParams.cliente ?? 'todos';
   const doFiltro = (projetoId: string | null) => cliente === 'todos' || semTraco(projetoId) === semTraco(cliente);
-  const minhas = tarefas.filter((t) => (!filtroPessoa || t.pessoaId === filtroPessoa) && doFiltro(t.projetoId));
+  // Arte nova: posts de janeiro em diante. Alteração: de dezembro em diante.
+  const minhas = tarefas.filter(
+    (t) => (!filtroPessoa || t.pessoaId === filtroPessoa) && doFiltro(t.projetoId) && (ehAlteracao(t) || String(t.postData) >= ARTE_NO_PORTAL_DESDE),
+  );
   const ordPrazo = (a: TarefaDeArte, b: TarefaDeArte) => String(a.prazo ?? '9').localeCompare(String(b.prazo ?? '9')) || String(a.postData).localeCompare(String(b.postData));
   const alteracoes = minhas.filter((t) => t.pronto && ehAlteracao(t)).sort(ordPrazo);
   const praFazer = minhas.filter((t) => t.pronto && !ehAlteracao(t)).sort(ordPrazo);
@@ -193,7 +196,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
             <p className="text-[12.5px] font-bold text-[#46464B]">{hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1)}</p>
             <h1 className="text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em]">{quem === 'todas' && ver === 'artes' ? 'Artes' : titulo}</h1>
           </div>
-          <p className="text-[13px] text-[#636369]">Posts a partir de janeiro · tudo fica salvo no portal</p>
+          <p className="text-[13px] text-[#636369]">Posts de janeiro em diante (alterações desde dezembro) · tudo fica salvo no portal</p>
         </header>
 
         {ver === 'artes' && (

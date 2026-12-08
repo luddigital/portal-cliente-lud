@@ -9,6 +9,8 @@ export function ehDaEquipe(session: SessionPayload | null): boolean {
 
 /** Primeiro mês que já roda no portal pra equipe de arte. */
 export const ARTE_NO_PORTAL_DESDE = '2027-01-01';
+/** Alterações de arte entram antes: as de dezembro também ficam no portal. */
+export const ALTERACOES_NO_PORTAL_DESDE = '2026-12-01';
 
 // ---------------------------------------------------------------------------
 // Artes já entregues pelo designer (lidas direto da cópia do Notion no Supabase)
