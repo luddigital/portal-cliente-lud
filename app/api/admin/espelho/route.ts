@@ -6,6 +6,7 @@ import { fetchDoNotion } from '@/lib/notionFetch';
 import { consultarNoEspelho, filhosNoEspelho, idsDasBases, lerEstados, recalcularPost, rodarEspelho } from '@/lib/espelho';
 import { supabaseAdmin } from '@/lib/supabase';
 import { semTarefasDePost } from '@/lib/notion';
+import { processarComandos } from '@/lib/comandos-notion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -127,6 +128,9 @@ export async function POST(req: Request) {
   const sb = await supabaseAdmin();
   if (typeof body?.ligar === 'boolean') {
     await sb.from('notion_espelho_estado').update({ ligado: body.ligar }).in('base', body.bases ?? ['posts', 'tarefas', 'projetos', 'clientes', 'entregas', 'acessos', 'prestadores']);
+  }
+  if (body?.comandos) {
+    return NextResponse.json({ comandos: await processarComandos() });
   }
   if (body?.regras !== undefined) {
     await sb.from('notion_espelho_estado').update({ regras: !!body.regras }).eq('base', 'posts');

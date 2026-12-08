@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { ehDaEquipe } from '@/lib/equipe';
 import { getPostComDetalhes, getTarefaComPost } from '@/lib/notion';
+import { ehPostDoPortal, getPostDoPortal } from '@/lib/conteudo-portal';
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
 import { TopoEquipe } from '../../_Topo';
 import { AcoesArte } from './AcoesArte';
@@ -48,6 +49,15 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
   const t = data.tarefa;
   const post = await getPostComDetalhes(t.postId);
   if (!post) notFound();
+  // Texto do post: o que o artefato Produção de pauta mandou pro portal manda (é a versão aprovada);
+  // a página do Notion fica de reserva pros posts antigos.
+  const idPortal = ehPostDoPortal(t.postId) ? t.postId : `lud_${t.postId.replace(/-/g, '')}`;
+  const doPortal = await getPostDoPortal(idPortal).catch(() => null);
+  const ideia = doPortal?.ideia || post.ideiaDoPost;
+  const briefing = doPortal?.briefing || '';
+  const roteiro = doPortal?.roteiro || '';
+  const legenda = doPortal?.legenda || post.legenda;
+  const reel = /reel|v[ií]deo/i.test(t.formatoNome ?? doPortal?.formato ?? '');
 
   return (
     <div className="min-h-screen">
@@ -69,11 +79,22 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
 
         <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
           <div className="flex flex-col gap-4">
-            <Bloco titulo="Ideia do post">
-              <Texto t={post.ideiaDoPost} />
-            </Bloco>
-            <Bloco titulo="Copy">
-              <Texto t={post.legenda} />
+            {briefing ? (
+              <Bloco titulo="Briefing">
+                <Texto t={briefing} />
+              </Bloco>
+            ) : (
+              <Bloco titulo="Ideia do post">
+                <Texto t={ideia} />
+              </Bloco>
+            )}
+            {roteiro && (
+              <Bloco titulo={reel ? 'Roteiro' : 'Copy dos cards'}>
+                <Texto t={roteiro} />
+              </Bloco>
+            )}
+            <Bloco titulo="Legenda">
+              <Texto t={legenda} />
             </Bloco>
             <details className="rounded-[14px] border border-[#EDEDEF] bg-white p-4">
               <summary className="cursor-pointer text-[12px] font-bold uppercase tracking-[0.06em] text-[#8A8A90]">Página inteira do Notion</summary>

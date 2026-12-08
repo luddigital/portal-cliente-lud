@@ -4,6 +4,7 @@ import { carregarEntrega } from '@/lib/entrega-dados';
 import { carregarQuadro } from '@/app/admin/entregas/quadro';
 import { supabaseAdmin } from '@/lib/supabase';
 import { rodarEspelho } from '@/lib/espelho';
+import { processarComandos } from '@/lib/comandos-notion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -30,6 +31,7 @@ export async function GET(req: Request) {
     await sb.from('mensagens_padrao').upsert({ chave: 'aquecer_admin_em', texto: String(Date.now()) });
   }
   // Mantém a cópia do Notion em dia (o cron próprio dela não está sendo chamado pela Vercel).
+  await processarComandos().catch((e) => console.warn('[comandos] no aquecimento:', e?.message));
   await rodarEspelho(40).catch((e) => console.warn('[espelho] no aquecimento:', e?.message));
   // Depois de uma mudança: o Notion pode ter respondido a versão velha no primeiro refresh, então apaga e refaz.
   if (new URL(req.url).searchParams.get('invalidar') === '1') apagarTagsDoDia();

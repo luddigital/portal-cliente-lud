@@ -128,7 +128,8 @@ export async function criarPaginaNaCopia(args: any, gravar: (base: any, pg: any)
   const dbId = args?.parent?.database_id;
   const base = baseDoBanco(dbId);
   if (!base) return null;
-  const id = randomUUID();
+  // `__id`: id já escolhido por quem pediu (artefato Produção de pauta, via notion_comandos).
+  const id = typeof args.__id === 'string' && /^[0-9a-f-]{36}$/i.test(args.__id) ? args.__id.toLowerCase() : randomUUID();
   const agora = agoraIso();
   const pg: any = {
     object: 'page',

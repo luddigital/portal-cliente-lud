@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { rodarEspelho } from '@/lib/espelho';
+import { processarComandos } from '@/lib/comandos-notion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,8 +16,10 @@ export async function GET(req: Request) {
     console.warn('[espelho] cron sem autorização');
     return NextResponse.json({ error: 'não autorizado' }, { status: 401 });
   }
+  // Pedidos do artefato Produção de pauta (com o Notion desligado) primeiro: são rápidos.
+  const comandos = await processarComandos().catch((e) => ({ erro: e?.message }));
   const r = await rodarEspelho();
-  console.log('[espelho] cron', JSON.stringify(r));
-  return NextResponse.json(r);
+  console.log('[espelho] cron', JSON.stringify({ comandos, ...r }));
+  return NextResponse.json({ comandos, ...r });
 }
 
