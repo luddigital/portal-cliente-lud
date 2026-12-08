@@ -2,7 +2,11 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { ehDaEquipe } from '@/lib/equipe';
-import { getPostComDetalhes, getTarefaComPost, lerCopyDoPost, lerInfoDoPostEsteira, notionCliente } from '@/lib/notion';
+import { getPostComDetalhes, getTarefaComPost, lerComentariosDoPost, lerCopyDoPost, lerInfoDoPostEsteira, notionCliente } from '@/lib/notion';
+import { Client } from '@notionhq/client';
+import { env } from '@/lib/env';
+import { fetchDoNotion } from '@/lib/notionFetch';
+import { ComentariosArte } from './ComentariosArte';
 import { listFolderFiles } from '@/lib/drive';
 import { ehPostDoPortal, getPostDoPortal } from '@/lib/conteudo-portal';
 import { lerBriefing } from '@/lib/briefing-cliente';
@@ -97,16 +101,22 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
 
   // Alteração: o que mudar fica escrito na própria tarefa (bloco 🔁 que a aprovação grava).
   const ehAlt = /altera/i.test(t.tarefaTitulo);
-  const pedidos: string[] = ehAlt
-    ? await notionCliente.blocks.children
-        .list({ block_id: t.tarefaId, page_size: 100 })
-        .then((r: any) =>
-          (r.results ?? [])
-            .map((b: any) => (b[b.type]?.rich_text ?? []).map((x: any) => x.plain_text ?? x.text?.content ?? '').join('').trim())
-            .filter(Boolean),
-        )
-        .catch(() => [])
-    : [];
+  const textosDe = (r: any): string[] =>
+    (r?.results ?? [])
+      .map((b: any) => (b[b.type]?.rich_text ?? []).map((x: any) => x.plain_text ?? x.text?.content ?? '').join('').trim())
+      .filter(Boolean);
+  const comentarios = await lerComentariosDoPost(t.postId).catch(() => []);
+  let pedidos: string[] = ehAlt ? textosDe(await notionCliente.blocks.children.list({ block_id: t.tarefaId, page_size: 100 }).catch(() => null)) : [];
+  // Alteração antiga (pedida pelo Notion): o texto pode estar só na página do Notion…
+  if (ehAlt && !pedidos.length && /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}/i.test(t.tarefaId)) {
+    const bruto = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+    pedidos = textosDe(await bruto.blocks.children.list({ block_id: t.tarefaId, page_size: 100 }).catch(() => null)).filter((x) => !/^(tarefas|checklist)/i.test(x));
+  }
+  // …ou no último comentário de alteração do post.
+  if (ehAlt && !pedidos.length) {
+    const ult = [...comentarios].reverse().find((c) => /^🔁/.test(c.texto));
+    if (ult) pedidos = [ult.texto.replace(/^🔁[^\n]*\n+/, '')];
+  }
 
   // Arte que já está no Drive (link de arquivo ou de pasta): mostra grande na página.
   const idDoArquivo = (u: string) => u.match(/\/file\/d\/([\w-]{10,})/)?.[1] ?? u.match(/[?&]id=([\w-]{10,})/)?.[1] ?? null;
@@ -301,10 +311,11 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
                 </details>
               )}
             </section>
+            <ComentariosArte tarefaId={t.tarefaId} comentarios={comentarios} />
           </div>
 
           <aside className="flex flex-col gap-3.5">
-            <AcoesArte tarefaId={t.tarefaId} jaTemArte={post.driveLinks.length > 0} />
+            <AcoesArte tarefaId={t.tarefaId} jaTemArte={post.driveLinks.length > 0} alteracao={ehAlt} />
 
             {post.driveLinks.length > 0 && (
               <section className="flex flex-col gap-2 rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-4">

@@ -3,7 +3,9 @@ import { getSession } from '@/lib/auth';
 import { ehDaEquipe } from '@/lib/equipe';
 import {
   adicionarLinkDriveAoPost,
+  comentarPost,
   concluirTarefa,
+  getColaboradorById,
   getTarefaComPost,
   invalidarCachesAposMudanca,
 } from '@/lib/notion';
@@ -14,6 +16,7 @@ export const runtime = 'nodejs';
  * Ações da equipe de arte numa tarefa de arte (grava no Notion):
  * - { acao: 'link', url, nome? } → acrescenta a arte no "Link do Google Drive" do post
  * - { acao: 'concluir' } → conclui a tarefa (o Notion libera a próxima etapa)
+ * - { acao: 'comentar', texto, alterado? } → comentário no post, com o nome de quem escreveu
  */
 export async function POST(req: Request, { params }: { params: { tarefaId: string } }) {
   try {
@@ -30,6 +33,16 @@ export async function POST(req: Request, { params }: { params: { tarefaId: strin
       const nome = String(body?.nome ?? '').trim() || 'Arte';
       await adicionarLinkDriveAoPost(data.tarefa.postId, nome, url);
       invalidarCachesAposMudanca();
+      return NextResponse.json({ ok: true });
+    }
+
+    if (body?.acao === 'comentar') {
+      const texto = String(body?.texto ?? '').trim();
+      if (texto.length < 2) return NextResponse.json({ error: 'escreve o comentário' }, { status: 400 });
+      const colab = session?.colaboradorId ? await getColaboradorById(session.colaboradorId).catch(() => null) : null;
+      const quem = colab?.nome ?? 'Luiza';
+      const cab = body?.alterado ? `✅ ${data.tarefa.tarefaTitulo} feita por ${quem}. O que mudou:` : `💬 ${quem} (${data.tarefa.tarefaTitulo}):`;
+      await comentarPost(data.tarefa.postId, `${cab}\n\n${texto.slice(0, 1800)}`);
       return NextResponse.json({ ok: true });
     }
 
