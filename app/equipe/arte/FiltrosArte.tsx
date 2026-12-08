@@ -1,13 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { BarraFiltros, MenuFiltro } from '@/app/admin/_ui/BarraFiltros';
+import { AlternarLiberadas, BarraFiltros, MenuFiltro, PilulasPeriodo } from '@/app/admin/_ui/BarraFiltros';
 
 type Per = '' | 'atr' | 'esta' | 'prox' | 'depois';
 
 /**
  * Barra de filtros da área de arte, no mesmo padrão das outras páginas.
- * Período (Tudo · Atrasados · Esta semana · Próxima · Depois) · Pessoa ▾ · Projeto ▾, e à direita Por data | Por cliente
+ * Tudo | ● Liberadas · Período (Tudo · Atrasados · Esta semana · Próxima · Depois) · Pessoa ▾ · Projeto ▾, e à direita Por data | Por cliente
  * (igual à página de entregas). Cada escolha vai pro endereço.
  */
 export function FiltrosArte({
@@ -23,40 +23,33 @@ export function FiltrosArte({
   quem: string;
   cliente: string;
   clientes: { v: string; rot: string; n: number }[];
-  periodo: { per: Per; contas: Record<Exclude<Per, ''>, number>; visao: 'data' | 'cliente' } | null;
+  periodo: { per: Per; contas: Record<Exclude<Per, ''>, number>; visao: 'data' | 'cliente'; liberadas: boolean } | null;
 }) {
   const router = useRouter();
   const ir = (q: Record<string, string>) => {
     const p = new URLSearchParams({ ...base, quem, cliente, ...q });
     if (p.get('cliente') === 'todos') p.delete('cliente');
-    for (const k of ['per', 'visao']) if (!p.get(k)) p.delete(k);
+    for (const k of ['per', 'visao', 'lib']) if (!p.get(k)) p.delete(k);
     router.push(`/equipe/arte?${p}`);
   };
-  const pilula = (on: boolean) =>
-    `inline-flex items-center whitespace-nowrap rounded-full border px-3 py-1 text-[12.5px] font-semibold ${on ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E2E2E5] bg-white text-[#46464B] hover:bg-[#F4F4F5]'}`;
   return (
     <BarraFiltros
       esquerda={
         <>
-          {periodo &&
-            (
-              [
-                ['', 'Tudo'],
-                ['atr', 'Atrasados'],
-                ['esta', 'Esta semana'],
-                ['prox', 'Próxima'],
-                ['depois', 'Depois'],
-              ] as [Per, string][]
-            ).map(([id, rot]) => {
-              const on = periodo.per === id;
-              const n = id ? periodo.contas[id] : 0;
-              return (
-                <button key={id || 'tudo'} type="button" onClick={() => ir({ per: id })} className={pilula(on)}>
-                  {rot}
-                  {id && n > 0 ? <span className={`ml-1 ${id === 'atr' && !on ? 'text-[#B42318]' : 'opacity-60'}`}>{n}</span> : null}
-                </button>
-              );
-            })}
+          {periodo && <AlternarLiberadas valor={periodo.liberadas} set={(v) => ir({ lib: v ? '1' : '' })} />}
+          {periodo && (
+            <PilulasPeriodo
+              valor={periodo.per}
+              set={(v) => ir({ per: v })}
+              opcoes={[
+                { v: '', rot: 'Tudo', n: periodo.contas.atr + periodo.contas.esta + periodo.contas.prox + periodo.contas.depois },
+                { v: 'atr', rot: 'Atrasados', n: periodo.contas.atr, cor: 'var(--prazo-atrasado)' },
+                { v: 'esta', rot: 'Esta semana', n: periodo.contas.esta },
+                { v: 'prox', rot: 'Próxima', n: periodo.contas.prox },
+                { v: 'depois', rot: 'Depois', n: periodo.contas.depois },
+              ]}
+            />
+          )}
           {periodo && <span className="mx-0.5 h-5 w-px bg-[#E9E9EB]" />}
           {temPessoa && (
             <MenuFiltro
