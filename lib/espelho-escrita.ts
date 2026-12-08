@@ -203,7 +203,7 @@ export async function anexarBlocos(paiId: string, novos: any[], paginaIdConhecid
     paginaId = data?.id ?? null;
   }
   if (!paginaId) {
-    const { data } = await sb.from('notion_blocos').select('pagina_id').contains('filhos', [{ id: paiId }]).limit(1);
+    const { data } = await sb.from('notion_blocos').select('pagina_id').filter('filhos', 'cs', JSON.stringify([{ id: paiId }])).limit(1);
     paginaId = data?.[0]?.pagina_id ?? null;
   }
   if (!paginaId) throw new Error('bloco fora da cópia');
@@ -228,7 +228,7 @@ export async function anexarBlocos(paiId: string, novos: any[], paginaIdConhecid
 
 async function marcarTemFilhos(blocoId: string, tem: boolean) {
   const sb = await supabaseAdmin();
-  const { data } = await sb.from('notion_blocos').select('pai_id,pagina_id,filhos').contains('filhos', [{ id: blocoId }]).limit(1);
+  const { data } = await sb.from('notion_blocos').select('pai_id,pagina_id,filhos').filter('filhos', 'cs', JSON.stringify([{ id: blocoId }])).limit(1);
   const linha = data?.[0];
   if (!linha) return;
   const filhos = linha.filhos.map((x: any) => (x.id === blocoId ? { ...x, has_children: tem } : x));
@@ -262,7 +262,7 @@ export async function atualizarBloco(args: any): Promise<any | null> {
 /** blocks.delete na cópia (tira da lista do pai e apaga os filhos dele). */
 export async function apagarBloco(blocoId: string): Promise<any | null> {
   const sb = await supabaseAdmin();
-  const { data } = await sb.from('notion_blocos').select('pai_id,pagina_id,filhos').contains('filhos', [{ id: blocoId }]).limit(1);
+  const { data } = await sb.from('notion_blocos').select('pai_id,pagina_id,filhos').filter('filhos', 'cs', JSON.stringify([{ id: blocoId }])).limit(1);
   const linha = data?.[0];
   if (!linha) return null;
   const alvo = linha.filhos.find((x: any) => x.id === blocoId);

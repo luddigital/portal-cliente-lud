@@ -952,7 +952,7 @@ async function paginaDoBloco(blocoId: string): Promise<string | null> {
   if (pg) return pg.id;
   const { data: pai } = await sb.from('notion_blocos').select('pagina_id').eq('pai_id', id).maybeSingle();
   if (pai) return pai.pagina_id;
-  const { data } = await sb.from('notion_blocos').select('pagina_id').contains('filhos', [{ id }]).limit(1);
+  const { data } = await sb.from('notion_blocos').select('pagina_id').filter('filhos', 'cs', JSON.stringify([{ id }])).limit(1);
   return data?.[0]?.pagina_id ?? null;
 }
 
@@ -1019,7 +1019,7 @@ export async function filhosNoEspelho(args: any, forcar = false): Promise<any | 
       if (linha) return { object: 'list', results: linha.filhos, next_cursor: null, has_more: false, type: 'block', block: {} };
       // Página (ou bloco) da cópia sem filhos guardados: vazio. Fora da cópia: Notion (arquivo).
       const { data: pg } = await sb.from('notion_espelho').select('id').eq('id', id).maybeSingle();
-      const { data: dentro } = pg ? { data: [1] } : await sb.from('notion_blocos').select('pai_id').contains('filhos', [{ id }]).limit(1);
+      const { data: dentro } = pg ? { data: [1] } : await sb.from('notion_blocos').select('pai_id').filter('filhos', 'cs', JSON.stringify([{ id }])).limit(1);
       if (pg || dentro?.length) return { object: 'list', results: [], next_cursor: null, has_more: false, type: 'block', block: {} };
       return null;
     }
