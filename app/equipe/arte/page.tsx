@@ -6,6 +6,7 @@ import { getColaboradorById, listColaboradores, listAllProjetos, listarTarefasDe
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
 import { hojeEmSaoPaulo } from '@/lib/lembrete-aprovacao';
 import { CascaEquipe, type AbaEquipe } from '../_Casca';
+import { FiltrosArte } from './FiltrosArte';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -19,7 +20,7 @@ const ehAlteracao = (t: { titulo: string }) => /altera/i.test(t.titulo);
 function chipPrazo(p: string | null, hoje: string): { txt: string; bg: string; cor: string } {
   if (!p) return { txt: 'sem prazo', bg: '#F4F4F5', cor: '#46464B' };
   const n = Math.round((dia(p) - dia(hoje)) / 86_400_000);
-  if (n < 0) return { txt: `atrasada ${-n}d`, bg: '#F6CFCB', cor: '#7E211C' };
+  if (n < 0) return { txt: `atrasada ${-n} ${-n === 1 ? 'dia' : 'dias'}`, bg: '#F6CFCB', cor: '#7E211C' };
   if (n === 0) return { txt: 'hoje', bg: '#F8D5E5', cor: '#7A1F4C' };
   if (n === 1) return { txt: 'amanhã', bg: '#F8D5E5', cor: '#7A1F4C' };
   if (n <= 7) return { txt: ddmm(p), bg: '#E2DDFA', cor: '#3D3478' };
@@ -49,14 +50,6 @@ function Cliente({ handle }: { handle: string }) {
   );
 }
 
-const Carrossel = () => (
-  <span className="grid h-[55px] w-11 shrink-0 place-items-center rounded-[8px] bg-[#F4F4F5] text-[#8A8A90]">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <rect x="3" y="5" width="13" height="14" rx="3" />
-      <path d="M19 7v10M22 9v6" />
-    </svg>
-  </span>
-);
 
 export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string; como?: string } }) {
   const session = await getSession();
@@ -81,8 +74,13 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   const handle = new Map(projetos.map((p) => [semTraco(p.id), nomeCurtoDoProjeto(p.nome)]));
   const hDe = (id: string | null) => handle.get(semTraco(id)) ?? '—';
 
-  const cliente = searchParams.cliente ?? 'todos';
-  const doFiltro = (projetoId: string | null) => cliente === 'todos' || semTraco(projetoId) === semTraco(cliente);
+  // Designer só vê os clientes em que tem arte (aberta ou entregue). Admin vê todos.
+  const meusClientes = meuId
+    ? new Set([...tarefas.filter((t) => t.pessoaId === meuId).map((t) => semTraco(t.projetoId)), ...(filtroPessoa === meuId ? entregues.map((a) => semTraco(a.projetoId)) : [])])
+    : null;
+  const ehMeuCliente = (projetoId: string | null) => !meusClientes || meusClientes.has(semTraco(projetoId));
+  const cliente = searchParams.cliente && ehMeuCliente(searchParams.cliente) ? searchParams.cliente : 'todos';
+  const doFiltro = (projetoId: string | null) => ehMeuCliente(projetoId) && (cliente === 'todos' || semTraco(projetoId) === semTraco(cliente));
   // Arte nova: posts de janeiro em diante. Alteração: de dezembro em diante.
   const minhas = tarefas.filter(
     (t) => (!filtroPessoa || t.pessoaId === filtroPessoa) && doFiltro(t.projetoId) && (ehAlteracao(t) || String(t.postData) >= ARTE_NO_PORTAL_DESDE),
@@ -97,7 +95,10 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
 
   const atrasadas = [...alteracoes, ...praFazer].filter((t) => t.prazo && t.prazo <= hoje).length;
   const semana = [...alteracoes, ...praFazer].filter((t) => t.prazo && t.prazo > hoje && dia(t.prazo) - dia(hoje) <= 7 * 86_400_000).length;
-  const clientesComArte = [...new Set([...tarefas.map((t) => semTraco(t.projetoId)), ...entregues.map((a) => semTraco(a.projetoId))])].filter(Boolean);
+  const clientesComArte = [...new Set([...tarefas.map((t) => semTraco(t.projetoId)), ...entregues.map((a) => semTraco(a.projetoId))])]
+    .filter((id) => id && ehMeuCliente(id))
+    .map((id) => ({ v: id, rot: handle.get(id) ?? 'cliente', n: tarefas.filter((t) => t.pronto && semTraco(t.projetoId) === id && (!filtroPessoa || t.pessoaId === filtroPessoa)).length }))
+    .sort((x, y) => x.rot.localeCompare(y.rot, 'pt-BR'));
 
   const url = (q: Record<string, string>) => {
     const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...q });
@@ -110,12 +111,11 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
     return (
       <Link
         href={`/equipe/arte/${t.id}`}
-        className="grid grid-cols-[78px_44px_minmax(0,1fr)_112px] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[78px_44px_minmax(0,1fr)_190px_150px_112px]"
+        className="grid grid-cols-[100px_minmax(0,1fr)_96px] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[100px_minmax(0,1fr)_190px_150px_96px]"
       >
-        <span className="justify-self-start rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold" style={{ background: pz.bg, color: pz.cor }}>
+        <span className="justify-self-start whitespace-nowrap rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold" style={{ background: pz.bg, color: pz.cor }}>
           {pz.txt}
         </span>
-        <Carrossel />
         <span className="flex min-w-0 flex-col gap-[3px]">
           <b className="truncate text-[14px] font-bold">{t.postTitulo}</b>
           <span className="truncate text-[12.5px] text-[#636369]">
@@ -144,10 +144,9 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   const LinhaEntregue = ({ a }: { a: ArteEntregue }) => (
     <Link
       href={`/post/${a.postId}?voltar=${encodeURIComponent('/equipe/arte?ver=' + ver)}`}
-      className="grid grid-cols-[78px_44px_minmax(0,1fr)] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[78px_44px_minmax(0,1fr)_190px_190px]"
+      className="grid grid-cols-[100px_minmax(0,1fr)] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[100px_minmax(0,1fr)_190px_190px]"
     >
-      <span className="justify-self-start rounded-full bg-[#F4F4F5] px-2.5 py-[3px] text-[11.5px] font-extrabold text-[#46464B]">{ddmm(a.finalizada?.slice(0, 10) ?? null)}</span>
-      <Carrossel />
+      <span className="justify-self-start whitespace-nowrap rounded-full bg-[#F4F4F5] px-2.5 py-[3px] text-[11.5px] font-extrabold text-[#46464B]">{ddmm(a.finalizada?.slice(0, 10) ?? null)}</span>
       <span className="flex min-w-0 flex-col gap-[3px]">
         <b className="truncate text-[14px] font-bold">{a.postTitulo}</b>
         <span className="truncate text-[12.5px] text-[#636369]">post de {ddmm(a.postData)}</span>
@@ -211,29 +210,13 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
           </section>
         )}
 
-        <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[#E9E9EB] bg-white px-2.5 py-2">
-          {meuId && (
-            <span className="inline-flex rounded-full border border-[#E2E2E5] bg-[#F4F4F5] p-[2px]">
-              {(['minhas', 'todas'] as const).map((q) => (
-                <Link key={q} href={url({ quem: q })} className={`rounded-full px-3 py-[3px] text-[12.5px] font-bold capitalize ${quem === q ? 'bg-white text-[#111113]' : 'text-[#636369]'}`}>
-                  {q}
-                </Link>
-              ))}
-            </span>
-          )}
-          <Link href={url({ cliente: 'todos' })} className={`rounded-full border px-3 py-[4px] text-[12.5px] font-semibold ${cliente === 'todos' ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E2E2E5] text-[#46464B]'}`}>
-            Todos os clientes
-          </Link>
-          {clientesComArte.map((id) => (
-            <Link
-              key={id}
-              href={url({ cliente: id })}
-              className={`rounded-full border px-3 py-[4px] text-[12.5px] font-semibold ${semTraco(cliente) === id ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E2E2E5] text-[#46464B]'}`}
-            >
-              {handle.get(id) ?? 'cliente'}
-            </Link>
-          ))}
-        </div>
+        <FiltrosArte
+          base={{ ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}) }}
+          temPessoa={!!meuId}
+          quem={quem}
+          cliente={semTraco(cliente) || 'todos'}
+          clientes={clientesComArte}
+        />
 
         {(ver === 'artes' || ver === 'alteracoes') && (
           <Bloco titulo="Alterações" sub="faça antes das novas" n={alteracoes.length}>
