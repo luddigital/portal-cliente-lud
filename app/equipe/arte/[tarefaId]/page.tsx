@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { ehDaEquipe } from '@/lib/equipe';
-import { getPostComDetalhes, getTarefaComPost, lerCopyDoPost, lerInfoDoPostEsteira } from '@/lib/notion';
+import { getPostComDetalhes, getTarefaComPost, lerCopyDoPost, lerInfoDoPostEsteira, notionCliente } from '@/lib/notion';
 import { listFolderFiles } from '@/lib/drive';
 import { ehPostDoPortal, getPostDoPortal } from '@/lib/conteudo-portal';
 import { lerBriefing } from '@/lib/briefing-cliente';
@@ -95,6 +95,19 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
   const briefing = doPortal?.briefing || infoNotion?.briefing || '';
   const roteiro = doPortal?.roteiro || copyNotion?.carrossel || copyNotion?.voice || '';
 
+  // Alteração: o que mudar fica escrito na própria tarefa (bloco 🔁 que a aprovação grava).
+  const ehAlt = /altera/i.test(t.tarefaTitulo);
+  const pedidos: string[] = ehAlt
+    ? await notionCliente.blocks.children
+        .list({ block_id: t.tarefaId, page_size: 100 })
+        .then((r: any) =>
+          (r.results ?? [])
+            .map((b: any) => (b[b.type]?.rich_text ?? []).map((x: any) => x.plain_text ?? x.text?.content ?? '').join('').trim())
+            .filter(Boolean),
+        )
+        .catch(() => [])
+    : [];
+
   // Arte que já está no Drive (link de arquivo ou de pasta): mostra grande na página.
   const idDoArquivo = (u: string) => u.match(/\/file\/d\/([\w-]{10,})/)?.[1] ?? u.match(/[?&]id=([\w-]{10,})/)?.[1] ?? null;
   const idDaPasta = (u: string) => u.match(/\/folders\/([\w-]{10,})/)?.[1] ?? null;
@@ -180,6 +193,20 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
+            {ehAlt && (
+              <section className="flex flex-col gap-2 rounded-[18px] border border-[#F3D3D3] bg-[#FDF6F6] px-5 py-[18px]">
+                <h2 className="text-[16px] font-extrabold text-[#7E211C]">🔁 O que mudar</h2>
+                {pedidos.length ? (
+                  pedidos.map((x, i) => (
+                    <p key={i} className="whitespace-pre-wrap text-[14px] leading-[1.6] text-[#26262B]">
+                      {x}
+                    </p>
+                  ))
+                ) : (
+                  <p className="text-[13px] text-[#636369]">O pedido não veio escrito. Veja os comentários no post completo.</p>
+                )}
+              </section>
+            )}
             {arquivosDaArte.length > 0 && (
               <section className="flex flex-col gap-3 rounded-[18px] border border-[#E9E9EB] bg-white px-5 py-[18px]">
                 <div className="flex items-baseline gap-2">
