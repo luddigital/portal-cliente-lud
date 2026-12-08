@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { ehDaEquipe } from '@/lib/equipe';
-import { getPostComDetalhes, getTarefaComPost } from '@/lib/notion';
+import { getPostComDetalhes, getTarefaComPost, lerCopyDoPost, lerInfoDoPostEsteira } from '@/lib/notion';
+import { listFolderFiles } from '@/lib/drive';
 import { ehPostDoPortal, getPostDoPortal } from '@/lib/conteudo-portal';
 import { lerBriefing } from '@/lib/briefing-cliente';
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
@@ -84,9 +85,34 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
   ]);
   if (!post) notFound();
 
-  // O que o artefato mandou pro portal manda (versão aprovada); a página do Notion fica de reserva.
-  const briefing = doPortal?.briefing || '';
-  const roteiro = doPortal?.roteiro || '';
+  // O que o artefato mandou pro portal manda (versão aprovada); a página do Notion fica de reserva
+  // (posts antigos, feitos antes da página Produção de pauta, só têm a copy no Notion).
+  const [copyNotion, infoNotion] = await Promise.all([
+    doPortal?.roteiro ? Promise.resolve(null) : lerCopyDoPost(t.postId).catch(() => null),
+    doPortal?.briefing ? Promise.resolve(null) : lerInfoDoPostEsteira(t.postId).catch(() => null),
+  ]);
+  const briefing = doPortal?.briefing || infoNotion?.briefing || '';
+  const roteiro = doPortal?.roteiro || copyNotion?.carrossel || copyNotion?.voice || '';
+
+  // Arte que já está no Drive (link de arquivo ou de pasta): mostra grande na página.
+  const idDoArquivo = (u: string) => u.match(/\/file\/d\/([\w-]{10,})/)?.[1] ?? u.match(/[?&]id=([\w-]{10,})/)?.[1] ?? null;
+  const idDaPasta = (u: string) => u.match(/\/folders\/([\w-]{10,})/)?.[1] ?? null;
+  const arquivosDaArte = (
+    await Promise.all(
+      post.driveLinks.map(async (l) => {
+        const arq = idDoArquivo(l.url);
+        if (arq) return [{ id: arq, nome: l.name || 'Arte', video: false, link: l.url }];
+        const pasta = idDaPasta(l.url);
+        if (!pasta) return [];
+        const fs = await listFolderFiles(pasta).catch(() => []);
+        return fs
+          .filter((f) => /^(image|video)\//.test(f.mimeType))
+          .map((f) => ({ id: f.id, nome: f.name, video: f.mimeType.startsWith('video/'), link: f.webViewLink }));
+      }),
+    )
+  )
+    .flat()
+    .slice(0, 20);
   const legenda = doPortal?.legenda || post.legenda || '';
   const formato = t.formatoNome ?? doPortal?.formato ?? '';
   const reel = /reel|v[ií]deo/i.test(formato);
@@ -153,6 +179,26 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
+            {arquivosDaArte.length > 0 && (
+              <section className="flex flex-col gap-3 rounded-[18px] border border-[#E9E9EB] bg-white px-5 py-[18px]">
+                <div className="flex items-baseline gap-2">
+                  <h2 className="text-[16px] font-extrabold">A arte</h2>
+                  <span className="text-[12.5px] text-[#A1A1A8]">{arquivosDaArte.length}</span>
+                </div>
+                <div className="flex snap-x gap-3 overflow-x-auto pb-1">
+                  {arquivosDaArte.map((a) => (
+                    <a key={a.id} href={a.link} target="_blank" rel="noreferrer" title={a.nome} className="relative aspect-[4/5] w-[300px] shrink-0 snap-start overflow-hidden rounded-[12px] border border-[#EDEDEF] bg-[#F4F4F5]">
+                      {a.video ? (
+                        <video src={`/api/drive/preview/${a.id}`} controls playsInline preload="metadata" className="absolute inset-0 h-full w-full bg-black object-contain" />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={`/api/drive/preview/${a.id}`} alt={a.nome} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                      )}
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )}
             {(resumo.deve.length > 0 || resumo.naoPode.length > 0 || briefing) && (
               <section className="flex flex-col gap-3.5 rounded-[18px] border border-[#E9E9EB] bg-white px-5 py-[18px]">
                 <h2 className="text-[16px] font-extrabold">O que a arte precisa ter</h2>
