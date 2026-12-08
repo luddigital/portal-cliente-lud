@@ -90,7 +90,8 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
 
   const entreguesF = entregues.filter((a) => doFiltro(a.projetoId));
   const emAprovacao = entreguesF.filter((a) => a.emAprovacao);
-  const todasEntregues = entreguesF.filter((a) => !a.emAprovacao);
+  // Entregues: tudo o que o designer já entregou (inclusive o que está em aprovação; a etapa aparece no Status).
+  const todasEntregues = entreguesF;
   // Entregues: uma aba por mês da entrega (o mais recente primeiro).
   const mesDe = (a: ArteEntregue) => (a.finalizada ? emSP(a.finalizada).dia.slice(0, 7) : '');
   const meses = [...new Set(todasEntregues.map(mesDe).filter(Boolean))].sort().reverse();
