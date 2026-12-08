@@ -73,6 +73,18 @@ const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any 
 
 const textoRico = (rt: any[] | undefined) => (rt ?? []).map((r: any) => r.plain_text ?? '').join('');
 const ehInstagram = (u: string) => /instagram\.com/i.test(u);
+/** Nome legível pra um link sem nome. */
+export function nomeDoLink(url: string): string {
+  if (/color\.adobe\.com/i.test(url)) return 'Paleta de cores (Adobe Color)';
+  if (/assets\.adobe\.com|shared-assets\.adobe/i.test(url)) return 'Assets Adobe';
+  if (/fonts\.adobe\.com/i.test(url)) return 'Fonte (Adobe Fonts)';
+  if (/drive\.google\.com\/drive\/folders/i.test(url)) return 'Pasta no Drive';
+  if (/drive\.google\.com/i.test(url)) return 'Arquivo no Drive';
+  if (/canva\.com/i.test(url)) return 'Canva';
+  if (/figma\.com/i.test(url)) return 'Figma';
+  return url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+}
+const nomeOk = (nome: string, url: string) => (!nome || /^https?:/.test(nome) ? nomeDoLink(url) : nome);
 
 async function filhos(blockId: string): Promise<any[]> {
   const todos: any[] = [];
@@ -92,7 +104,7 @@ async function textoDoBloco(b: any, links: LinkCliente[], nivel = 0): Promise<st
   const linksDoTexto = (rt: any[] | undefined) => {
     for (const r of rt ?? []) {
       const url = r.href ?? r.text?.link?.url;
-      if (url && !ehInstagram(url) && /^https?:/.test(url)) links.push({ nome: (r.plain_text ?? '').trim() || url, url });
+      if (url && !ehInstagram(url) && /^https?:/.test(url)) links.push({ nome: nomeOk((r.plain_text ?? '').trim(), url), url });
     }
   };
   let linha = '';
@@ -107,7 +119,7 @@ async function textoDoBloco(b: any, links: LinkCliente[], nivel = 0): Promise<st
   } else if (t === 'bookmark' || t === 'embed' || t === 'link_preview') {
     const url = v.url ?? '';
     if (url && !ehInstagram(url)) {
-      links.push({ nome: textoRico(v.caption) || url, url });
+      links.push({ nome: nomeOk(textoRico(v.caption), url), url });
       linha = url;
     }
   } else if (t === 'table_row') {
@@ -121,7 +133,7 @@ async function textoDoBloco(b: any, links: LinkCliente[], nivel = 0): Promise<st
     const nivelFilho = t.endsWith('list_item') ? nivel + 1 : nivel;
     for (const f of await filhos(b.id)) partes.push(await textoDoBloco(f, links, nivelFilho));
   }
-  return partes.filter((p) => p && p.trim()).join('\n');
+  return partes.filter((p) => p && p.trim() && p.trim() !== 'Untitled').join('\n');
 }
 
 const tituloDoBloco = (b: any): string | null => {
