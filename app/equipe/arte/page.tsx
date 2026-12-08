@@ -31,7 +31,10 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
 
   // Admin pode ver a tela como um designer: ?como=<id do colaborador> (só leitura da lista).
   const ehAdmin = !session.colaboradorId;
-  const como = ehAdmin && searchParams.como ? (await listColaboradores().catch(() => [])).find((c) => c.id.replace(/-/g, '') === searchParams.como!.replace(/-/g, '')) ?? null : null;
+  // Admin: "Ver como" um designer (igual ao ver como cliente). Lista os designers do time.
+  const colaboradores = ehAdmin ? await listColaboradores().catch(() => []) : [];
+  const designers = colaboradores.filter((c) => /design/i.test(c.funcao ?? ''));
+  const como = ehAdmin && searchParams.como ? colaboradores.find((c) => c.id.replace(/-/g, '') === searchParams.como!.replace(/-/g, '')) ?? null : null;
   const colab = como ?? (session.colaboradorId ? await getColaboradorById(session.colaboradorId).catch(() => null) : null);
   const meuId = colab?.pessoaUserId ?? null;
   const quem = searchParams.quem ?? (meuId ? 'minhas' : 'todas');
@@ -223,9 +226,29 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   return (
     <CascaEquipe aba={aba} contas={{ artes: prontasAlt.length + prontasArte.length, alteracoes: prontasAlt.length }} como={como ? { nome: como.nome, funcao: como.funcao } : null}>
       <div className="mx-auto flex max-w-[1180px] flex-col gap-[18px]">
-        <header>
-          <p className="text-[12.5px] font-bold text-[#46464B]">{hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1)}</p>
-          <h1 className="text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em]">{quem === 'todas' && ver === 'artes' ? 'Artes' : titulo}</h1>
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-[12.5px] font-bold text-[#46464B]">{hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1)}</p>
+            <h1 className="text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em]">{quem === 'todas' && ver === 'artes' ? 'Artes' : titulo}</h1>
+          </div>
+          {ehAdmin && designers.length > 0 && (
+            <nav aria-label="Ver como" className="flex items-center gap-1 rounded-[12px] bg-[#F0F0F1] p-1 text-[12.5px]">
+              <span className="px-2 font-semibold text-[#636369]">Ver como</span>
+              {[{ id: '', nome: 'Eu' }, ...designers.map((d) => ({ id: d.id.replace(/-/g, ''), nome: d.nome.trim().split(' ')[0] }))].map((d) => {
+                const ativo = d.id ? como?.id.replace(/-/g, '') === d.id : !como;
+                const p = new URLSearchParams({ ...(ver !== 'artes' ? { ver } : {}), ...(d.id ? { como: d.id } : {}) });
+                return (
+                  <Link
+                    key={d.id || 'eu'}
+                    href={`/equipe/arte${p.toString() ? `?${p}` : ''}`}
+                    className={`whitespace-nowrap rounded-[9px] px-3 py-1 font-extrabold ${ativo ? 'bg-white text-[#111113] shadow-[0_1px_2px_rgba(0,0,0,0.08)]' : 'text-[#636369] hover:text-[#111113]'}`}
+                  >
+                    {d.nome}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
         </header>
 
         {ver === 'artes' && (
