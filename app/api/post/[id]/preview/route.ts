@@ -28,7 +28,8 @@ export async function GET(
   if (!session) return NextResponse.json({ error: 'não autenticado' }, { status: 401 });
 
   const ehAdmin = env.auth.adminEmails.includes(session.email.trim().toLowerCase());
-  if (ehAdmin) {
+  // Equipe (admin e designers): vê qualquer post, como na página do post (Visão Lud.).
+  if (ehAdmin || session.colaboradorId) {
     // Equipe: prévia guardada (o botão Atualizar recarrega todas). Quem acabou de mexer vê a versão nova.
     const v = Number(cookies().get('lud_post_mudou')?.value ?? 0);
     const aquecer = new URL(_req.url).searchParams.get('aquecer') === '1';
