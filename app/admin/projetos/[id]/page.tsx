@@ -533,6 +533,9 @@ function CabecalhoProjeto({
                   {d.clienteNome} →
                 </Link>
               )}
+              <Link href={rotas.briefingCliente(d.id)} className="rounded-full border border-[#E9E9EB] px-3 py-1.5 text-[12px] font-bold hover:border-[#B4B4B9]">
+                Briefing e identidade →
+              </Link>
               {noPortal && (
                 <Link href={`/admin/conteudo/${noPortal.projetoId}`} className="rounded-full border border-[#E9E9EB] px-3 py-1.5 text-[12px] font-bold hover:border-[#B4B4B9]" title={`conteúdo a partir de ${noPortal.desde.split('-').reverse().join('/')} roda só no portal`}>
                   Calendário no portal →

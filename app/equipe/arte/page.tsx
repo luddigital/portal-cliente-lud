@@ -1,135 +1,272 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
-import { ARTE_NO_PORTAL_DESDE, ehDaEquipe } from '@/lib/equipe';
+import { ARTE_NO_PORTAL_DESDE, ehDaEquipe, listarArtesEntregues, type ArteEntregue } from '@/lib/equipe';
 import { getColaboradorById, listAllProjetos, listarTarefasDeArte, type TarefaDeArte } from '@/lib/notion';
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
 import { hojeEmSaoPaulo } from '@/lib/lembrete-aprovacao';
-import { TopoEquipe } from '../_Topo';
+import { CascaEquipe, type AbaEquipe } from '../_Casca';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-const semTraco = (s: string | null) => (s ?? '').replace(/-/g, '');
+const semTraco = (s: string | null | undefined) => (s ?? '').replace(/-/g, '').toLowerCase();
 const ddmm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
+const dia = (x: string) => Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10));
+const ehAlteracao = (t: { titulo: string }) => /altera/i.test(t.titulo);
 
-/** Prazo da tarefa em palavras + cor (mesmas cores de status do portal). */
-function prazo(p: string | null, hoje: string): { txt: string; bg: string; cor: string } {
+/** Prazo da arte: chip com as cores de prazo do portal. */
+function chipPrazo(p: string | null, hoje: string): { txt: string; bg: string; cor: string } {
   if (!p) return { txt: 'sem prazo', bg: '#F4F4F5', cor: '#46464B' };
-  const dia = (x: string) => Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10));
   const n = Math.round((dia(p) - dia(hoje)) / 86_400_000);
-  if (n < 0) return { txt: `🔴 atrasada ${-n}d`, bg: '#F6CFCB', cor: '#7E211C' };
-  if (n === 0) return { txt: '🟠 hoje', bg: '#F8D5E5', cor: '#7A1F4C' };
-  if (n === 1) return { txt: '🟡 amanhã', bg: '#E2DDFA', cor: '#3D3478' };
-  return { txt: `${n <= 3 ? '🔜 ' : ''}${ddmm(p)}`, bg: '#F4F4F5', cor: '#46464B' };
+  if (n < 0) return { txt: `atrasada ${-n}d`, bg: '#F6CFCB', cor: '#7E211C' };
+  if (n === 0) return { txt: 'hoje', bg: '#F8D5E5', cor: '#7A1F4C' };
+  if (n === 1) return { txt: 'amanhã', bg: '#F8D5E5', cor: '#7A1F4C' };
+  if (n <= 7) return { txt: ddmm(p), bg: '#E2DDFA', cor: '#3D3478' };
+  return { txt: ddmm(p), bg: '#F4F4F5', cor: '#46464B' };
 }
 
-export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string } }) {
+const CORES = [
+  ['#D3E2F3', '#24466B'],
+  ['#F2D0EA', '#6A2B5F'],
+  ['#D8EDCF', '#2E5520'],
+  ['#E2DDFA', '#3D3478'],
+  ['#F5CBA7', '#6E2E0A'],
+  ['#F8D5E5', '#7A1F4C'],
+];
+const corDo = (h: string) => CORES[[...h].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 0) % CORES.length];
+
+function Cliente({ handle }: { handle: string }) {
+  const [bg, fg] = corDo(handle);
+  const ini = handle.replace(/^@/, '').slice(0, 2).toUpperCase();
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-[13px]">
+      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[9px] font-extrabold" style={{ background: bg, color: fg }}>
+        {ini}
+      </span>
+      <span className="truncate">{handle}</span>
+    </span>
+  );
+}
+
+const Carrossel = () => (
+  <span className="grid h-[55px] w-11 shrink-0 place-items-center rounded-[8px] bg-[#F4F4F5] text-[#8A8A90]">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <rect x="3" y="5" width="13" height="14" rx="3" />
+      <path d="M19 7v10M22 9v6" />
+    </svg>
+  </span>
+);
+
+export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string } }) {
   const session = await getSession();
   if (!session) redirect('/login');
   if (!ehDaEquipe(session)) redirect('/');
 
-  const [tarefas, projetos, colab] = await Promise.all([
+  const colab = session.colaboradorId ? await getColaboradorById(session.colaboradorId).catch(() => null) : null;
+  const meuId = colab?.pessoaUserId ?? null;
+  const quem = searchParams.quem ?? (meuId ? 'minhas' : 'todas');
+  const filtroPessoa = quem === 'minhas' ? meuId : null;
+  const ver = (['alteracoes', 'aprovacao', 'entregues'].includes(searchParams.ver ?? '') ? searchParams.ver : 'artes') as 'artes' | 'alteracoes' | 'aprovacao' | 'entregues';
+
+  const [tarefas, projetos, entregues] = await Promise.all([
     listarTarefasDeArte(ARTE_NO_PORTAL_DESDE),
     listAllProjetos().catch(() => []),
-    session.colaboradorId ? getColaboradorById(session.colaboradorId).catch(() => null) : Promise.resolve(null),
+    listarArtesEntregues(filtroPessoa, ARTE_NO_PORTAL_DESDE).catch(() => [] as ArteEntregue[]),
   ]);
   const hoje = hojeEmSaoPaulo();
   const handle = new Map(projetos.map((p) => [semTraco(p.id), nomeCurtoDoProjeto(p.nome)]));
+  const hDe = (id: string | null) => handle.get(semTraco(id)) ?? '—';
 
-  // Designer começa vendo as dele; admin vê todas.
-  const meuId = colab?.pessoaUserId ?? null;
-  const quem = searchParams.quem ?? (meuId ? 'minhas' : 'todas');
   const cliente = searchParams.cliente ?? 'todos';
-  const filtradas = tarefas.filter(
-    (t) => (quem !== 'minhas' || (meuId && t.pessoaId === meuId)) && (cliente === 'todos' || semTraco(t.projetoId) === semTraco(cliente)),
-  );
-  const agora = filtradas.filter((t) => t.pronto);
-  const depois = filtradas.filter((t) => !t.pronto);
-  const clientesComArte = [...new Set(tarefas.map((t) => semTraco(t.projetoId)))].filter(Boolean);
+  const doFiltro = (projetoId: string | null) => cliente === 'todos' || semTraco(projetoId) === semTraco(cliente);
+  const minhas = tarefas.filter((t) => (!filtroPessoa || t.pessoaId === filtroPessoa) && doFiltro(t.projetoId));
+  const ordPrazo = (a: TarefaDeArte, b: TarefaDeArte) => String(a.prazo ?? '9').localeCompare(String(b.prazo ?? '9')) || String(a.postData).localeCompare(String(b.postData));
+  const alteracoes = minhas.filter((t) => t.pronto && ehAlteracao(t)).sort(ordPrazo);
+  const praFazer = minhas.filter((t) => t.pronto && !ehAlteracao(t)).sort(ordPrazo);
+  const esperando = minhas.filter((t) => !t.pronto).sort(ordPrazo);
+  const entreguesF = entregues.filter((a) => doFiltro(a.projetoId));
+  const emAprovacao = entreguesF.filter((a) => a.emAprovacao);
+  const jaEntregues = entreguesF.filter((a) => !a.emAprovacao);
+
+  const atrasadas = [...alteracoes, ...praFazer].filter((t) => t.prazo && t.prazo <= hoje).length;
+  const semana = [...alteracoes, ...praFazer].filter((t) => t.prazo && t.prazo > hoje && dia(t.prazo) - dia(hoje) <= 7 * 86_400_000).length;
+  const clientesComArte = [...new Set([...tarefas.map((t) => semTraco(t.projetoId)), ...entregues.map((a) => semTraco(a.projetoId))])].filter(Boolean);
 
   const url = (q: Record<string, string>) => {
-    const p = new URLSearchParams({ quem, cliente, ...q });
+    const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...q });
+    if (p.get('ver') === 'artes') p.delete('ver');
     return `/equipe/arte?${p}`;
   };
 
-  const Linha = ({ t }: { t: TarefaDeArte }) => {
-    const pz = prazo(t.prazo, hoje);
+  const Linha = ({ t, destaque }: { t: TarefaDeArte; destaque?: boolean }) => {
+    const pz = chipPrazo(t.prazo, hoje);
     return (
       <Link
         href={`/equipe/arte/${t.id}`}
-        className="flex items-center gap-3 rounded-[12px] border border-[#EDEDEF] bg-white px-4 py-3 transition hover:border-[#C9C9CE]"
+        className="grid grid-cols-[78px_44px_minmax(0,1fr)_112px] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[78px_44px_minmax(0,1fr)_190px_150px_112px]"
       >
-        <span className="w-[120px] shrink-0 truncate text-[12.5px] font-bold text-[#636369]">{handle.get(semTraco(t.projetoId)) ?? '—'}</span>
-        <span className="min-w-0 flex-1">
-          <b className="block truncate text-[14px]">{t.postTitulo}</b>
-          <span className="text-[12px] text-[#8A8A90]">
-            {t.titulo} · post de {ddmm(t.postData)}
-            {t.pessoa ? ` · ${t.pessoa}` : ''}
+        <span className="justify-self-start rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold" style={{ background: pz.bg, color: pz.cor }}>
+          {pz.txt}
+        </span>
+        <Carrossel />
+        <span className="flex min-w-0 flex-col gap-[3px]">
+          <b className="truncate text-[14px] font-bold">{t.postTitulo}</b>
+          <span className="truncate text-[12.5px] text-[#636369]">
+            post de {ddmm(t.postData)}
+            {quem === 'todas' && t.pessoa ? ` · ${t.pessoa}` : ''}
           </span>
         </span>
-        <span className="shrink-0 rounded-full px-2.5 py-[3px] text-[12px] font-bold" style={{ background: pz.bg, color: pz.cor }}>
-          {pz.txt}
+        <span className="hidden md:block">
+          <Cliente handle={hDe(t.projetoId)} />
+        </span>
+        <span
+          className="hidden justify-self-start rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold md:inline"
+          style={ehAlteracao(t) ? { background: '#F6CFCB', color: '#7E211C' } : { background: '#F4F4F5', color: '#46464B' }}
+        >
+          {t.titulo}
+        </span>
+        <span
+          className={`justify-self-end rounded-full px-3.5 py-[7px] text-[12.5px] font-bold ${destaque ? 'bg-[#111113] text-white' : 'border border-[#D6D6D9] bg-white text-[#111113]'}`}
+        >
+          Abrir ›
         </span>
       </Link>
     );
   };
 
+  const LinhaEntregue = ({ a }: { a: ArteEntregue }) => (
+    <Link
+      href={`/post/${a.postId}?voltar=${encodeURIComponent('/equipe/arte?ver=' + ver)}`}
+      className="grid grid-cols-[78px_44px_minmax(0,1fr)] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[78px_44px_minmax(0,1fr)_190px_190px]"
+    >
+      <span className="justify-self-start rounded-full bg-[#F4F4F5] px-2.5 py-[3px] text-[11.5px] font-extrabold text-[#46464B]">{ddmm(a.finalizada?.slice(0, 10) ?? null)}</span>
+      <Carrossel />
+      <span className="flex min-w-0 flex-col gap-[3px]">
+        <b className="truncate text-[14px] font-bold">{a.postTitulo}</b>
+        <span className="truncate text-[12.5px] text-[#636369]">post de {ddmm(a.postData)}</span>
+      </span>
+      <span className="hidden md:block">
+        <Cliente handle={hDe(a.projetoId)} />
+      </span>
+      <span
+        className="hidden justify-self-start rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold md:inline"
+        style={a.emAprovacao ? { background: '#F2D0EA', color: '#6A2B5F' } : { background: '#D8EDCF', color: '#2E5520' }}
+      >
+        {a.etapa || 'Entregue'}
+      </span>
+    </Link>
+  );
+
+  const Bloco = ({ titulo, sub, children, n }: { titulo: string; sub?: string; n: number; children: React.ReactNode }) => (
+    <section className="rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] pb-2 pt-1.5">
+      <div className="flex items-baseline gap-2.5 pb-2 pt-3">
+        <h2 className="text-[16px] font-extrabold">
+          {titulo} · {n}
+        </h2>
+        {sub && <span className="text-[12.5px] text-[#636369]">{sub}</span>}
+      </div>
+      {children}
+    </section>
+  );
+
+  const Numero = ({ rot, n, sub, cor, href }: { rot: string; n: number; sub: string; cor?: string; href: string }) => (
+    <Link href={href} className="flex flex-col gap-1 rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-4 hover:border-[#C9C9CE]">
+      <span className="flex items-center gap-1.5 text-[10.5px] font-extrabold tracking-[0.08em] text-[#8A8A90]">
+        {cor && <span className="h-2 w-2 rounded-full" style={{ background: cor }} />}
+        {rot}
+      </span>
+      <b className="text-[34px] font-extrabold leading-[1.1]">{n}</b>
+      <span className="text-[12px] text-[#636369]">{sub}</span>
+    </Link>
+  );
+
+  const titulo = { artes: 'Minhas artes', alteracoes: 'Alterações', aprovacao: 'Em aprovação', entregues: 'Entregues' }[ver];
+  const aba: AbaEquipe = ver;
+  const hojeTxt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' });
+
   return (
-    <div className="min-h-screen">
-      <TopoEquipe aba="arte" />
-      <main className="mx-auto flex max-w-4xl flex-col gap-5 px-6 py-8 lg:max-w-6xl">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+    <CascaEquipe aba={aba} contas={{ artes: alteracoes.length + praFazer.length, alteracoes: alteracoes.length }}>
+      <div className="mx-auto flex max-w-[1180px] flex-col gap-[18px]">
+        <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-[22px] font-bold tracking-[-0.02em]">Arte</h1>
-            <p className="text-[13px] text-[#8A8A90]">Posts a partir de janeiro. Tudo o que você faz aqui fica salvo no portal.</p>
+            <p className="text-[12.5px] font-bold capitalize text-[#46464B]">{hojeTxt}</p>
+            <h1 className="text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em]">{quem === 'todas' && ver === 'artes' ? 'Artes' : titulo}</h1>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {meuId && (
-              <div className="inline-flex rounded-full border border-[#E9E9EB] bg-white p-[3px]">
-                {(['minhas', 'todas'] as const).map((q) => (
-                  <Link
-                    key={q}
-                    href={url({ quem: q })}
-                    className={`rounded-full px-3 py-1 text-[12.5px] font-bold capitalize ${quem === q ? 'bg-[#111113] text-white' : 'text-[#636369] hover:bg-[#F4F4F5]'}`}
-                  >
-                    {q}
-                  </Link>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              <Link href={url({ cliente: 'todos' })} className={`rounded-full border px-3 py-1 text-[12px] font-bold ${cliente === 'todos' ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E9E9EB] text-[#636369]'}`}>
-                Todos
-              </Link>
-              {clientesComArte.map((id) => (
-                <Link
-                  key={id}
-                  href={url({ cliente: id })}
-                  className={`rounded-full border px-3 py-1 text-[12px] font-bold ${semTraco(cliente) === id ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E9E9EB] text-[#636369]'}`}
-                >
-                  {handle.get(id) ?? 'cliente'}
-                </Link>
-              ))}
-            </div>
-          </div>
-        </div>
+          <p className="text-[13px] text-[#636369]">Posts a partir de janeiro · tudo fica salvo no portal</p>
+        </header>
 
-        <section className="flex flex-col gap-2">
-          <b className="text-[15px]">Pra fazer agora · {agora.length}</b>
-          {agora.length ? agora.map((t) => <Linha key={t.id} t={t} />) : <p className="text-[13px] text-[#8A8A90]">Nada liberado agora.</p>}
-        </section>
-
-        {depois.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <b className="text-[15px] text-[#636369]">Esperando a etapa anterior · {depois.length}</b>
-            <p className="-mt-1 text-[12px] text-[#8A8A90]">Ainda falta copy, material ou aprovação antes da arte.</p>
-            {depois.map((t) => (
-              <Linha key={t.id} t={t} />
-            ))}
+        {ver === 'artes' && (
+          <section aria-label="Resumo" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Numero rot="ALTERAÇÕES" n={alteracoes.length} sub="voltaram pra você" cor="#B42318" href={url({ ver: 'alteracoes' })} />
+            <Numero rot="ATRASADAS OU HOJE" n={atrasadas} sub="prazo da arte" cor="#C2417E" href={url({})} />
+            <Numero rot="PRÓXIMOS 7 DIAS" n={semana} sub="prazo da arte" cor="#7462D6" href={url({})} />
+            <Numero rot="EM APROVAÇÃO" n={emAprovacao.length} sub="com a Luiza ou o cliente" href={url({ ver: 'aprovacao' })} />
           </section>
         )}
-      </main>
-    </div>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-[#E9E9EB] bg-white px-2.5 py-2">
+          {meuId && (
+            <span className="inline-flex rounded-full border border-[#E2E2E5] bg-[#F4F4F5] p-[2px]">
+              {(['minhas', 'todas'] as const).map((q) => (
+                <Link key={q} href={url({ quem: q })} className={`rounded-full px-3 py-[3px] text-[12.5px] font-bold capitalize ${quem === q ? 'bg-white text-[#111113]' : 'text-[#636369]'}`}>
+                  {q}
+                </Link>
+              ))}
+            </span>
+          )}
+          <Link href={url({ cliente: 'todos' })} className={`rounded-full border px-3 py-[4px] text-[12.5px] font-semibold ${cliente === 'todos' ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E2E2E5] text-[#46464B]'}`}>
+            Todos os clientes
+          </Link>
+          {clientesComArte.map((id) => (
+            <Link
+              key={id}
+              href={url({ cliente: id })}
+              className={`rounded-full border px-3 py-[4px] text-[12.5px] font-semibold ${semTraco(cliente) === id ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E2E2E5] text-[#46464B]'}`}
+            >
+              {handle.get(id) ?? 'cliente'}
+            </Link>
+          ))}
+        </div>
+
+        {(ver === 'artes' || ver === 'alteracoes') && (
+          <Bloco titulo="Alterações" sub="faça antes das novas" n={alteracoes.length}>
+            {alteracoes.length ? alteracoes.map((t) => <Linha key={t.id} t={t} destaque />) : <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nenhuma alteração pedida.</p>}
+          </Bloco>
+        )}
+
+        {ver === 'artes' && (
+          <>
+            <Bloco titulo="Pra fazer" sub="pelo prazo da arte" n={praFazer.length}>
+              {praFazer.length ? praFazer.map((t) => <Linha key={t.id} t={t} />) : <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nada liberado agora.</p>}
+            </Bloco>
+            {esperando.length > 0 && (
+              <details className="rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-3">
+                <summary className="cursor-pointer text-[14px] font-bold text-[#46464B]">
+                  Esperando a etapa anterior · {esperando.length} <span className="font-normal text-[#636369]">(falta copy, material ou aprovação)</span>
+                </summary>
+                <div className="mt-2">
+                  {esperando.map((t) => (
+                    <Linha key={t.id} t={t} />
+                  ))}
+                </div>
+              </details>
+            )}
+          </>
+        )}
+
+        {ver === 'aprovacao' && (
+          <Bloco titulo="Em aprovação" sub="arte entregue, esperando a Luiza ou o cliente" n={emAprovacao.length}>
+            {emAprovacao.length ? emAprovacao.map((a) => <LinhaEntregue key={a.tarefaId} a={a} />) : <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nada em aprovação.</p>}
+          </Bloco>
+        )}
+
+        {ver === 'entregues' && (
+          <Bloco titulo="Entregues" sub="arte aprovada" n={jaEntregues.length}>
+            {jaEntregues.length ? jaEntregues.map((a) => <LinhaEntregue key={a.tarefaId} a={a} />) : <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nada ainda.</p>}
+          </Bloco>
+        )}
+      </div>
+    </CascaEquipe>
   );
 }

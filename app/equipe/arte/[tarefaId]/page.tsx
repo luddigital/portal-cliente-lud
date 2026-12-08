@@ -4,40 +4,69 @@ import { getSession } from '@/lib/auth';
 import { ehDaEquipe } from '@/lib/equipe';
 import { getPostComDetalhes, getTarefaComPost } from '@/lib/notion';
 import { ehPostDoPortal, getPostDoPortal } from '@/lib/conteudo-portal';
+import { lerBriefing } from '@/lib/briefing-cliente';
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
-import { TopoEquipe } from '../../_Topo';
+import { hojeEmSaoPaulo } from '@/lib/lembrete-aprovacao';
+import { CascaEquipe } from '../../_Casca';
 import { AcoesArte } from './AcoesArte';
 
 export const dynamic = 'force-dynamic';
 
-const ddmm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
+const ddmm = (iso: string | null | undefined) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
+const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const diaUTC = (iso: string) => new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
+const somaDias = (iso: string, n: number) => {
+  const d = diaUTC(iso);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+/** Régua: S = segunda da semana do post. */
+const segundaDa = (iso: string) => somaDias(iso, -((diaUTC(iso).getUTCDay() + 6) % 7));
 
-function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2 rounded-[14px] border border-[#EDEDEF] bg-white p-4">
-      <b className="text-[12px] font-bold uppercase tracking-[0.06em] text-[#8A8A90]">{titulo}</b>
-      {children}
-    </section>
-  );
+/** Cards do carrossel / takes do reel: blocos que começam com CARD N, TAKE N…; linha "↳" é a sugestão de imagem. */
+function cardsDe(roteiro: string): { rotulo: string; texto: string[]; imagem: string[] }[] {
+  const out: { rotulo: string; texto: string[]; imagem: string[] }[] = [];
+  let atual: { rotulo: string; texto: string[]; imagem: string[] } | null = null;
+  for (const l0 of roteiro.split('\n')) {
+    const l = l0.trim();
+    if (!l) continue;
+    const cab = l.match(/^(card|take|lâmina|lamina|slide|cena|tela)\s*\d+.*$/i);
+    if (cab) {
+      atual = { rotulo: l.replace(/\s*[:–-]\s*$/, ''), texto: [], imagem: [] };
+      out.push(atual);
+      continue;
+    }
+    if (!atual) {
+      atual = { rotulo: 'Texto', texto: [], imagem: [] };
+      out.push(atual);
+    }
+    if (/^↳/.test(l)) atual.imagem.push(l.replace(/^↳\s*/, ''));
+    else atual.texto.push(l);
+  }
+  return out;
 }
 
-const Texto = ({ t }: { t: string | null }) =>
-  t ? <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-[#26262B]">{t}</p> : <p className="text-[13px] text-[#8A8A90]">Ainda não tem.</p>;
+/** Linhas "Deve ter:", "Não pode ter:", "Estrutura visual:" e "Tom" do briefing do post. */
+function resumoDoBriefing(briefing: string) {
+  const pega = (re: RegExp) => briefing.split('\n').find((l) => re.test(l))?.replace(re, '').trim() ?? '';
+  const lista = (t: string) =>
+    t
+      .split(/;\s*/)
+      .map((x) => x.replace(/\.$/, '').trim())
+      .filter(Boolean);
+  return {
+    deve: lista(pega(/^deve ter:\s*/i)),
+    naoPode: lista(pega(/^n[aã]o pode ter:\s*/i)),
+    estrutura: lista(pega(/^estrutura visual:\s*/i).replace(/,\s*/g, '; ')),
+    tom: pega(/^tom[^:]*:\s*/i).split('.')[0],
+  };
+}
 
-const Links = ({ ls }: { ls: { name: string; url: string }[] }) =>
-  ls.length ? (
-    <ul className="flex flex-col gap-1">
-      {ls.map((l) => (
-        <li key={l.url}>
-          <a href={l.url} target="_blank" rel="noreferrer" className="text-[13.5px] font-semibold text-[#24466B] underline underline-offset-2">
-            {l.name || l.url} ↗
-          </a>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <p className="text-[13px] text-[#8A8A90]">Nenhum ainda.</p>
-  );
+const Rotulo = ({ children, cor }: { children: React.ReactNode; cor?: string }) => (
+  <span className="text-[10.5px] font-extrabold tracking-[0.08em]" style={{ color: cor ?? '#8A8A90' }}>
+    {children}
+  </span>
+);
 
 export default async function TarefaArtePage({ params }: { params: { tarefaId: string } }) {
   const session = await getSession();
@@ -47,80 +76,260 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
   const data = await getTarefaComPost(params.tarefaId);
   if (!data) notFound();
   const t = data.tarefa;
-  const post = await getPostComDetalhes(t.postId);
-  if (!post) notFound();
-  // Texto do post: o que o artefato Produção de pauta mandou pro portal manda (é a versão aprovada);
-  // a página do Notion fica de reserva pros posts antigos.
   const idPortal = ehPostDoPortal(t.postId) ? t.postId : `lud_${t.postId.replace(/-/g, '')}`;
-  const doPortal = await getPostDoPortal(idPortal).catch(() => null);
-  const ideia = doPortal?.ideia || post.ideiaDoPost;
+  const [post, doPortal, briefingCliente] = await Promise.all([
+    getPostComDetalhes(t.postId),
+    getPostDoPortal(idPortal).catch(() => null),
+    t.projetoId ? lerBriefing(t.projetoId).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (!post) notFound();
+
+  // O que o artefato mandou pro portal manda (versão aprovada); a página do Notion fica de reserva.
   const briefing = doPortal?.briefing || '';
   const roteiro = doPortal?.roteiro || '';
-  const legenda = doPortal?.legenda || post.legenda;
-  const reel = /reel|v[ií]deo/i.test(t.formatoNome ?? doPortal?.formato ?? '');
+  const legenda = doPortal?.legenda || post.legenda || '';
+  const formato = t.formatoNome ?? doPortal?.formato ?? '';
+  const reel = /reel|v[ií]deo/i.test(formato);
+  const cards = roteiro ? cardsDe(roteiro) : [];
+  const resumo = resumoDoBriefing(briefing);
+  const handle = nomeCurtoDoProjeto(t.projetoNome);
+  const hoje = hojeEmSaoPaulo();
+  const prazo = t.tarefaPrazo?.slice(0, 10) ?? null;
+  const faltam = prazo ? Math.round((diaUTC(prazo).getTime() - diaUTC(hoje).getTime()) / 86_400_000) : null;
+  const S = t.postData ? segundaDa(t.postData) : null;
+  const caminho = S
+    ? [
+        { nome: 'Copy aprovada', data: null as string | null, feito: true },
+        { nome: 'Arte · você', data: prazo, feito: false, agora: true },
+        { nome: 'Aprovação da Luiza', data: somaDias(S, -13), feito: false },
+        { nome: 'Aprovação do cliente', data: somaDias(S, -7), feito: false },
+        { nome: 'No ar', data: t.postData, feito: false },
+      ]
+    : [];
 
   return (
-    <div className="min-h-screen">
-      <TopoEquipe aba="arte" />
-      <main className="mx-auto flex max-w-4xl flex-col gap-4 px-6 py-8 lg:max-w-6xl">
-        <Link href="/equipe/arte" className="text-[12.5px] font-bold text-[#636369] hover:text-ink">
-          ← Arte
-        </Link>
-        <div className="flex flex-col gap-1">
-          <span className="text-[12.5px] font-bold text-[#636369]">
-            {nomeCurtoDoProjeto(t.projetoNome)} · post de {ddmm(t.postData)}
-            {t.formatoNome ? ` · ${t.formatoNome}` : ''}
-          </span>
-          <h1 className="text-[22px] font-bold leading-tight tracking-[-0.02em]">{t.postTitulo}</h1>
-          <span className="text-[13px] text-[#636369]">
-            {t.tarefaTitulo} · prazo {ddmm(t.tarefaPrazo ? t.tarefaPrazo.slice(0, 10) : null)}
-          </span>
-        </div>
+    <CascaEquipe aba="artes">
+      <div className="mx-auto flex max-w-[1180px] flex-col gap-[18px]">
+        <nav aria-label="Caminho" className="flex gap-1.5 text-[12.5px] font-semibold text-[#636369]">
+          <Link href="/equipe/arte" className="hover:text-[#111113]">
+            Minhas artes
+          </Link>
+          <span>›</span>
+          <span>{handle}</span>
+          <span>›</span>
+          <span className="truncate text-[#111113]">{t.postTitulo}</span>
+        </nav>
 
-        <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
-          <div className="flex flex-col gap-4">
-            {briefing ? (
-              <Bloco titulo="Briefing">
-                <Texto t={briefing} />
-              </Bloco>
-            ) : (
-              <Bloco titulo="Ideia do post">
-                <Texto t={ideia} />
-              </Bloco>
+        <header className="flex flex-wrap items-start justify-between gap-6">
+          <div className="flex min-w-0 flex-col gap-2.5">
+            <h1 className="text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em]">{t.postTitulo}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[13px] font-semibold">{handle}</span>
+              <span className="text-[#B4B4B9]">·</span>
+              <span
+                className="rounded-full px-2.5 py-[3px] text-[11.5px] font-extrabold"
+                style={/altera/i.test(t.tarefaTitulo) ? { background: '#F6CFCB', color: '#7E211C' } : { background: '#E2DDFA', color: '#3D3478' }}
+              >
+                {t.tarefaTitulo}
+              </span>
+              {formato && <span className="rounded-full bg-[#F4F4F5] px-2.5 py-[3px] text-[11.5px] font-bold text-[#46464B]">{formato}{cards.length > 1 ? ` · ${cards.length} ${reel ? 'takes' : 'cards'}` : ''}</span>}
+              {t.postData && (
+                <span className="rounded-full bg-[#F4F4F5] px-2.5 py-[3px] text-[11.5px] font-bold text-[#46464B]">
+                  Post {ddmm(t.postData)} · {DIAS[diaUTC(t.postData).getUTCDay()]}
+                </span>
+              )}
+            </div>
+          </div>
+          {prazo && (
+            <div className="shrink-0 text-right">
+              <Rotulo>PRAZO DA ARTE</Rotulo>
+              <p className="text-[22px] font-extrabold tracking-[-0.02em]">{ddmm(prazo)}</p>
+              <p className="text-[12px]" style={{ color: faltam !== null && faltam < 0 ? '#B42318' : '#636369' }}>
+                {faltam === null ? '' : faltam < 0 ? `atrasada ${-faltam} ${-faltam === 1 ? 'dia' : 'dias'}` : faltam === 0 ? 'é hoje' : `faltam ${faltam} ${faltam === 1 ? 'dia' : 'dias'}`}
+              </p>
+            </div>
+          )}
+        </header>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            {(resumo.deve.length > 0 || resumo.naoPode.length > 0 || briefing) && (
+              <section className="flex flex-col gap-3.5 rounded-[18px] border border-[#E9E9EB] bg-white px-5 py-[18px]">
+                <h2 className="text-[16px] font-extrabold">O que a arte precisa ter</h2>
+                {(resumo.deve.length > 0 || resumo.naoPode.length > 0) && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                      <Rotulo cor="#2E5520">✓ DEVE TER</Rotulo>
+                      <ul className="flex list-disc flex-col gap-[3px] pl-[18px] text-[13.5px] leading-[1.55]">
+                        {resumo.deve.map((x, i) => (
+                          <li key={i}>{x}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Rotulo cor="#7E211C">✕ NÃO PODE TER</Rotulo>
+                      <ul className="flex list-disc flex-col gap-[3px] pl-[18px] text-[13.5px] leading-[1.55]">
+                        {resumo.naoPode.map((x, i) => (
+                          <li key={i}>{x}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                )}
+                {(resumo.estrutura.length > 0 || resumo.tom) && (
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#F2F2F4] pt-3">
+                    <Rotulo>ESTRUTURA</Rotulo>
+                    {resumo.estrutura.map((x, i) => (
+                      <span key={i} className="rounded-full border border-[#E2E2E5] px-2.5 py-[3px] text-[12px] font-semibold text-[#46464B]">
+                        {x}
+                      </span>
+                    ))}
+                    {resumo.tom && <span className="rounded-full border border-[#E2E2E5] px-2.5 py-[3px] text-[12px] font-semibold text-[#46464B]">Tom: {resumo.tom}</span>}
+                  </div>
+                )}
+                {briefing && (
+                  <details className="border-t border-[#F2F2F4] pt-3">
+                    <summary className="cursor-pointer text-[12.5px] font-semibold text-[#46464B] underline underline-offset-[3px]">Ver briefing completo</summary>
+                    <p className="mt-2 whitespace-pre-wrap text-[13.5px] leading-[1.6] text-[#26262B]">{briefing}</p>
+                  </details>
+                )}
+              </section>
             )}
-            {roteiro && (
-              <Bloco titulo={reel ? 'Roteiro' : 'Copy dos cards'}>
-                <Texto t={roteiro} />
-              </Bloco>
-            )}
-            <Bloco titulo="Legenda">
-              <Texto t={legenda} />
-            </Bloco>
-            <details className="rounded-[14px] border border-[#EDEDEF] bg-white p-4">
-              <summary className="cursor-pointer text-[12px] font-bold uppercase tracking-[0.06em] text-[#8A8A90]">Página inteira do Notion</summary>
-              <div className="mt-3">
-                <Texto t={post.bodyCompleto} />
-              </div>
-            </details>
+
+            <section className="flex flex-col gap-3.5 rounded-[18px] border border-[#E9E9EB] bg-white px-5 py-[18px]">
+              <h2 className="text-[16px] font-extrabold">{reel ? 'Roteiro' : 'Copy dos cards'}</h2>
+              {cards.length ? (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {cards.map((c, i) => (
+                    <article key={i} className="flex flex-col gap-2 rounded-[14px] border border-[#EDEDEF] bg-[#FCFCFC] px-4 py-3.5">
+                      <Rotulo>{c.rotulo.toUpperCase()}</Rotulo>
+                      {c.texto.map((x, k) => (
+                        <p key={k} className={i === 0 && !reel ? 'text-[17px] font-bold leading-[1.35]' : 'text-[13.5px] leading-[1.55]'}>
+                          {x}
+                        </p>
+                      ))}
+                      {c.imagem.map((x, k) => (
+                        <p key={k} className="flex items-baseline gap-2 text-[12.5px] leading-[1.45] text-[#636369]">
+                          <span className="shrink-0 rounded-full bg-[#EEE8FA] px-[7px] py-px text-[10px] font-extrabold tracking-[0.05em] text-[#6A4FC0]">IMAGEM</span>
+                          {x}
+                        </p>
+                      ))}
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[13px] text-[#636369]">A copy ainda não chegou no portal.</p>
+              )}
+              {legenda && (
+                <details className="border-t border-[#F2F2F4] pt-3">
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-[#46464B] underline underline-offset-[3px]">Legenda (só pra contexto)</summary>
+                  <p className="mt-2 whitespace-pre-wrap text-[13.5px] leading-[1.6] text-[#26262B]">{legenda}</p>
+                </details>
+              )}
+            </section>
           </div>
 
-          <div className="flex flex-col gap-4">
-            <AcoesArte tarefaId={t.tarefaId} />
-            <Bloco titulo="Materiais do cliente">
-              <Links ls={post.materiaisLinks} />
-            </Bloco>
-            <Bloco titulo="Arte no post">
-              <Links ls={post.driveLinks} />
-            </Bloco>
+          <aside className="flex flex-col gap-3.5">
+            <AcoesArte tarefaId={t.tarefaId} jaTemArte={post.driveLinks.length > 0} />
+
+            {post.driveLinks.length > 0 && (
+              <section className="flex flex-col gap-2 rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-4">
+                <Rotulo>ARTE NO POST</Rotulo>
+                {post.driveLinks.map((l) => (
+                  <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="truncate text-[13px] font-semibold underline underline-offset-2">
+                    {l.name || l.url} ↗
+                  </a>
+                ))}
+              </section>
+            )}
+
+            {caminho.length > 0 && (
+              <section className="flex flex-col gap-2.5 rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-4">
+                <Rotulo>CAMINHO DO POST</Rotulo>
+                <ol className="flex flex-col gap-2 text-[13px]">
+                  {caminho.map((c, i) => (
+                    <li key={i} className={`flex items-center gap-2.5 ${c.agora ? 'font-bold' : 'text-[#636369]'}`}>
+                      {c.feito ? (
+                        <span className="grid h-[18px] w-[18px] place-items-center rounded-full bg-[#2E7D4F] text-[10px] text-white">✓</span>
+                      ) : (
+                        <span className={`h-[18px] w-[18px] rounded-full ${c.agora ? 'border-2 border-[#111113]' : 'border-[1.5px] border-[#D6D6D9]'}`} />
+                      )}
+                      {c.nome}
+                      {c.data ? ` · ${c.agora ? 'até ' : ''}${ddmm(c.data)}` : ''}
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+
+            <section className="flex flex-col gap-2 rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-4">
+              <Rotulo>MATERIAIS DO CLIENTE</Rotulo>
+              {post.materiaisLinks.length ? (
+                post.materiaisLinks.map((l) => (
+                  <a key={l.url} href={l.url} target="_blank" rel="noreferrer" className="truncate text-[13px] font-semibold underline underline-offset-2">
+                    {l.name || l.url} ↗
+                  </a>
+                ))
+              ) : (
+                <p className="text-[13px] text-[#46464B]">Nenhum material enviado.</p>
+              )}
+            </section>
+
+            <section className="flex flex-col gap-2.5 rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-4">
+              <Rotulo>SOBRE O CLIENTE · {handle.toUpperCase()}</Rotulo>
+              <Link href={`/equipe/clientes/${t.projetoId}`} className="flex items-center gap-3 rounded-[14px] border border-[#E9E9EB] px-3.5 py-3 hover:border-[#C9C9CE]">
+                <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[#F4F4F5] text-[#46464B]">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" />
+                    <path d="M14 2v5h5M9 13h6M9 17h6" />
+                  </svg>
+                </span>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <b className="text-[13.5px] font-bold">Briefing do cliente</b>
+                  <span className="text-[12px] text-[#636369]">público, tom de voz, o que pode e o que não pode</span>
+                </span>
+                <span className="ml-auto text-[#8A8A90]">›</span>
+              </Link>
+              {briefingCliente?.pastaIdentidadeUrl ? (
+                <a href={briefingCliente.pastaIdentidadeUrl} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-[14px] border border-[#E9E9EB] px-3.5 py-3 hover:border-[#C9C9CE]">
+                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[#F4F4F5] text-[#46464B]">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                    </svg>
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <b className="text-[13.5px] font-bold">Pasta da identidade visual</b>
+                    <span className="text-[12px] text-[#636369]">logo, cores, fontes e modelos · Drive</span>
+                  </span>
+                  <span className="ml-auto text-[#8A8A90]">↗</span>
+                </a>
+              ) : (
+                <Link href={`/equipe/clientes/${t.projetoId}`} className="flex items-center gap-3 rounded-[14px] border border-[#E9E9EB] px-3.5 py-3 hover:border-[#C9C9CE]">
+                  <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[#F4F4F5] text-[#46464B]">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="9" cy="9" r="1.2" />
+                      <circle cx="15" cy="9" r="1.2" />
+                    </svg>
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <b className="text-[13.5px] font-bold">Identidade visual</b>
+                    <span className="text-[12px] text-[#636369]">fontes, cores e regras de arte</span>
+                  </span>
+                  <span className="ml-auto text-[#8A8A90]">›</span>
+                </Link>
+              )}
+            </section>
+
             <Link
               href={`/post/${t.postId}?tarefa=${t.tarefaId}&voltar=${encodeURIComponent(`/equipe/arte/${t.tarefaId}`)}`}
-              className="text-center text-[12.5px] font-bold text-[#636369] underline underline-offset-2 hover:text-ink"
+              className="text-center text-[12.5px] font-bold text-[#636369] underline underline-offset-2 hover:text-[#111113]"
             >
               Abrir o post completo
             </Link>
-          </div>
+          </aside>
         </div>
-      </main>
-    </div>
+      </div>
+    </CascaEquipe>
   );
 }

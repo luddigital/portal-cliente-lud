@@ -35,4 +35,6 @@ export const rotas = {
   contextoClientes: () => '/admin/contexto-clientes',
   clientes: () => '/admin/clientes',
   cliente: (id: string) => `/admin/clientes/${id}`,
+  /** Briefing e identidade visual do cliente (equipe lê, admin edita). */
+  briefingCliente: (projetoId: string) => `/equipe/clientes/${projetoId}`,
 };

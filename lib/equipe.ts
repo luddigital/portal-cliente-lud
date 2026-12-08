@@ -9,3 +9,47 @@ export function ehDaEquipe(session: SessionPayload | null): boolean {
 
 /** Primeiro mês que já roda no portal pra equipe de arte. */
 export const ARTE_NO_PORTAL_DESDE = '2027-01-01';
+
+// ---------------------------------------------------------------------------
+// Artes já entregues pelo designer (lidas direto da cópia do Notion no Supabase)
+// ---------------------------------------------------------------------------
+
+export type ArteEntregue = {
+  tarefaId: string;
+  titulo: string;
+  finalizada: string | null;
+  postId: string;
+  postTitulo: string;
+  postData: string | null;
+  projetoId: string | null;
+  etapa: string;
+  emAprovacao: boolean;
+};
+
+const ETAPAS_EM_APROVACAO = /aprova[cç][aã]o \| (arte|geral|post)|enviar post/i;
+
+/** Artes concluídas de posts a partir de `desde`; `pessoaId` filtra pelo designer (null = todos). */
+export async function listarArtesEntregues(pessoaId: string | null, desde: string): Promise<ArteEntregue[]> {
+  const { supabaseSemCache } = await import('./supabase');
+  const sb = await supabaseSemCache();
+  const { data, error } = await sb.rpc('artes_entregues', { p_pessoa: pessoaId, p_desde: desde });
+  if (error) {
+    console.warn('[artes_entregues]', error.message);
+    return [];
+  }
+  const out: ArteEntregue[] = (data ?? []).map((r: any) => ({
+    tarefaId: r.tarefa_id,
+    titulo: r.titulo,
+    finalizada: r.finalizada ?? null,
+    postId: r.post_id,
+    postTitulo: r.post_titulo,
+    postData: r.post_data ?? null,
+    projetoId: r.projeto_id ?? null,
+    etapa: r.etapa ?? '',
+    emAprovacao: ETAPAS_EM_APROVACAO.test(r.etapa ?? ''),
+  }));
+  // Um post só uma vez (a entrega mais recente dele).
+  const porPost = new Map<string, ArteEntregue>();
+  for (const a of out.sort((x, y) => String(y.finalizada).localeCompare(String(x.finalizada)))) if (!porPost.has(a.postId)) porPost.set(a.postId, a);
+  return [...porPost.values()];
+}
