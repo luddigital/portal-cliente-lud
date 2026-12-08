@@ -238,7 +238,7 @@ async function marcarTemFilhos(blocoId: string, tem: boolean) {
 /** blocks.update na cópia. */
 export async function atualizarBloco(args: any): Promise<any | null> {
   const sb = await supabaseAdmin();
-  const { data } = await sb.from('notion_blocos').select('pai_id,pagina_id,filhos').contains('filhos', [{ id: args.block_id }]).limit(1);
+  const { data } = await sb.from('notion_blocos').select('pai_id,pagina_id,filhos').filter('filhos', 'cs', JSON.stringify([{ id: args.block_id }])).limit(1);
   const linha = data?.[0];
   if (!linha) return null;
   let novo: any = null;
