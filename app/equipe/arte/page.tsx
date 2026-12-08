@@ -58,7 +58,7 @@ function Cliente({ handle }: { handle: string }) {
 }
 
 
-export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string; como?: string; mes?: string } }) {
+export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string; como?: string; mes?: string; per?: string; visao?: string } }) {
   const session = await getSession();
   if (!session) redirect('/login');
   if (!ehDaEquipe(session)) redirect('/');
@@ -93,8 +93,28 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
     (t) => (!filtroPessoa || t.pessoaId === filtroPessoa) && doFiltro(t.projetoId) && (ehAlteracao(t) || String(t.postData) >= ARTE_NO_PORTAL_DESDE),
   );
   const ordPrazo = (a: TarefaDeArte, b: TarefaDeArte) => String(a.prazo ?? '9').localeCompare(String(b.prazo ?? '9')) || String(a.postData).localeCompare(String(b.postData));
-  const alteracoes = minhas.filter((t) => t.pronto && ehAlteracao(t)).sort(ordPrazo);
-  const praFazer = minhas.filter((t) => t.pronto && !ehAlteracao(t)).sort(ordPrazo);
+  // Semanas (segunda a domingo), como na página de entregas: Atrasados · Esta semana · Próxima · Depois.
+  const seg = (x: string) => {
+    const d = dia(x);
+    const w = (new Date(d).getUTCDay() + 6) % 7;
+    return new Date(d - w * 86_400_000).toISOString().slice(0, 10);
+  };
+  const seg0 = seg(hoje);
+  const nSemana = (x: string) => Math.round((dia(seg(x)) - dia(seg0)) / (7 * 86_400_000));
+  const periodo = (t: TarefaDeArte): 'atr' | 'esta' | 'prox' | 'depois' => {
+    if (!t.prazo) return 'depois';
+    if (t.prazo < hoje) return 'atr';
+    const n = nSemana(t.prazo);
+    return n <= 0 ? 'esta' : n === 1 ? 'prox' : 'depois';
+  };
+  const per = (['atr', 'esta', 'prox', 'depois'].includes(searchParams.per ?? '') ? searchParams.per : '') as '' | 'atr' | 'esta' | 'prox' | 'depois';
+  const visao = searchParams.visao === 'cliente' ? 'cliente' : 'data';
+  const prontas = minhas.filter((t) => t.pronto);
+  const contaPer = { atr: 0, esta: 0, prox: 0, depois: 0 };
+  for (const t of prontas) contaPer[periodo(t)]++;
+  const noPeriodo = (t: TarefaDeArte) => !per || periodo(t) === per;
+  const alteracoes = prontas.filter((t) => ehAlteracao(t) && noPeriodo(t)).sort(ordPrazo);
+  const praFazer = prontas.filter((t) => !ehAlteracao(t) && noPeriodo(t)).sort(ordPrazo);
   const esperando = minhas.filter((t) => !t.pronto).sort(ordPrazo);
   const entreguesF = entregues.filter((a) => doFiltro(a.projetoId));
   const emAprovacao = entreguesF.filter((a) => a.emAprovacao);
@@ -117,10 +137,30 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
     .sort((x, y) => x.rot.localeCompare(y.rot, 'pt-BR'));
 
   const url = (q: Record<string, string>) => {
-    const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...q });
+    const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...(per ? { per } : {}), ...(visao === 'cliente' ? { visao } : {}), ...q });
+    if (!p.get('per')) p.delete('per');
     if (p.get('ver') === 'artes') p.delete('ver');
     return `/equipe/arte?${p}`;
   };
+
+  // Pra fazer: por data (uma caixa por semana) ou por cliente (uma caixa por cliente).
+  const tituloSemana = (t: TarefaDeArte) => {
+    const p = periodo(t);
+    if (p === 'atr') return { id: 'atr', titulo: 'Atrasados', sub: undefined as string | undefined };
+    if (!t.prazo) return { id: 'sem', titulo: 'Sem prazo', sub: undefined };
+    const s0 = seg(t.prazo);
+    const n = nSemana(t.prazo);
+    const fim = new Date(dia(s0) + 6 * 86_400_000).toISOString().slice(0, 10);
+    return { id: s0, titulo: n <= 0 ? 'Esta semana' : n === 1 ? 'Próxima semana' : `Semana de ${ddmm(s0)}`, sub: `${ddmm(s0)} a ${ddmm(fim)}` };
+  };
+  const gruposPraFazer: { id: string; titulo: string; sub?: string; linhas: TarefaDeArte[] }[] = [];
+  for (const t of praFazer) {
+    const k = visao === 'cliente' ? { id: semTraco(t.projetoId), titulo: hDe(t.projetoId), sub: undefined } : tituloSemana(t);
+    const g = gruposPraFazer.find((x) => x.id === k.id);
+    if (g) g.linhas.push(t);
+    else gruposPraFazer.push({ ...k, linhas: [t] });
+  }
+  if (visao === 'cliente') gruposPraFazer.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
 
   const Linha = ({ t, destaque }: { t: TarefaDeArte; destaque?: boolean }) => {
     const pz = chipPrazo(t.prazo, hoje);
@@ -179,10 +219,10 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
     </Link>
   );
 
-  const Bloco = ({ titulo, sub, children, n }: { titulo: string; sub?: string; n: number; children: React.ReactNode }) => (
+  const Bloco = ({ titulo, sub, children, n, vermelho }: { titulo: string; sub?: string; n: number; vermelho?: boolean; children: React.ReactNode }) => (
     <section className="rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] pb-2 pt-1.5">
       <div className="flex items-baseline gap-2.5 pb-2 pt-3">
-        <h2 className="text-[16px] font-extrabold">
+        <h2 className={`text-[16px] font-extrabold ${vermelho ? 'text-[var(--prazo-atrasado,#B42318)]' : ''}`}>
           {titulo} · {n}
         </h2>
         {sub && <span className="text-[12.5px] text-[#636369]">{sub}</span>}
@@ -226,11 +266,12 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
         )}
 
         <FiltrosArte
-          base={{ ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}) }}
+          base={{ ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...(per ? { per } : {}), ...(visao === 'cliente' ? { visao } : {}) }}
           temPessoa={!!meuId}
           quem={quem}
           cliente={semTraco(cliente) || 'todos'}
           clientes={clientesComArte}
+          periodo={ver === 'artes' || ver === 'alteracoes' ? { per, contas: contaPer, visao } : null}
         />
 
         {(ver === 'artes' || ver === 'alteracoes') && (
@@ -241,9 +282,19 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
 
         {ver === 'artes' && (
           <>
-            <Bloco titulo="Pra fazer" sub="pelo prazo da arte" n={praFazer.length}>
-              {praFazer.length ? praFazer.map((t) => <Linha key={t.id} t={t} />) : <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nada liberado agora.</p>}
-            </Bloco>
+            {gruposPraFazer.length ? (
+              gruposPraFazer.map((g) => (
+                <Bloco key={g.id} titulo={g.titulo} sub={g.sub} n={g.linhas.length} vermelho={g.id === 'atr'}>
+                  {g.linhas.map((t) => (
+                    <Linha key={t.id} t={t} />
+                  ))}
+                </Bloco>
+              ))
+            ) : (
+              <Bloco titulo="Pra fazer" n={0}>
+                <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nada liberado {per ? 'nesse período' : 'agora'}.</p>
+              </Bloco>
+            )}
             {esperando.length > 0 && (
               <details className="rounded-[18px] border border-[#E9E9EB] bg-white px-[18px] py-3">
                 <summary className="cursor-pointer text-[14px] font-bold text-[#46464B]">
