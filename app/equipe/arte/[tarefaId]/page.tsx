@@ -105,7 +105,11 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
     (r?.results ?? [])
       .map((b: any) => (b[b.type]?.rich_text ?? []).map((x: any) => x.plain_text ?? x.text?.content ?? '').join('').trim())
       .filter(Boolean);
-  const comentarios = await lerComentariosDoPost(t.postId).catch(() => []);
+  // Tira o cabeçalho técnico das notas ("🔒 Nota interna · email" / "💬 email").
+  const comentarios = (await lerComentariosDoPost(t.postId).catch(() => [])).map((c) => ({
+    ...c,
+    texto: c.texto.replace(/^🔒\s*Nota interna\s*·\s*\S+@\S+\s*\n+/, '').replace(/^💬\s*\S+@\S+\s*\n+/, ''),
+  }));
   let pedidos: string[] = ehAlt ? textosDe(await notionCliente.blocks.children.list({ block_id: t.tarefaId, page_size: 100 }).catch(() => null)) : [];
   // Alteração antiga (pedida pelo Notion): o texto pode estar só na página do Notion…
   if (ehAlt && !pedidos.length && /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}/i.test(t.tarefaId)) {

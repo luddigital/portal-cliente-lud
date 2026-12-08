@@ -4438,9 +4438,10 @@ export async function solicitarAlteracaoDoPost(params: {
 
   const [, m, d] = prazo.split('-');
   const nomes = tipos.map((t) => (t === 'arte' ? 'arte' : 'copy')).join(' e ');
+  // Nota interna: o pedido de alteração é só da equipe (o cliente não vê no portal).
   await comentarPost(
     postId,
-    `🛠 Alteração de ${nomes} pedida pra equipe · prazo ${d}/${m}.${nota && nota.trim() ? `\n\n${nota.trim()}` : ''}`,
+    `🔒 Nota interna · oi@lud.digital\n\n🛠 Alteração de ${nomes} pedida pra equipe · prazo ${d}/${m}.${nota && nota.trim() ? `\n\n${nota.trim()}` : ''}`,
   ).catch(() => {});
 
   invalidarCachesAposMudanca();

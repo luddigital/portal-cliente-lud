@@ -46,7 +46,10 @@ export function SolicitarAlteracao({
   comentarios,
   responsaveis,
   claude,
+  limpo = false,
 }: {
+  /** Versão enxuta (coluna da Aprovação | Arte): texto grande primeiro, arte já marcada. */
+  limpo?: boolean;
   postId: string;
   /** Tarefa "Alteração | Post" aberta, se houver. */
   pedido: { tarefaId: string; prazo: string | null } | null;
@@ -56,8 +59,8 @@ export function SolicitarAlteracao({
   claude?: { handle: string; titulo: string; aoUsar?: () => void };
 }) {
   const router = useRouter();
-  const [aberto, setAberto] = useState(!!pedido);
-  const [tipos, setTipos] = useState<Tipo[]>([]);
+  const [aberto, setAberto] = useState(!!pedido || limpo);
+  const [tipos, setTipos] = useState<Tipo[]>(limpo ? ['arte'] : []);
   const [prazo, setPrazo] = useState(proximoDiaUtil);
   const [nota, setNota] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -140,6 +143,57 @@ export function SolicitarAlteracao({
       >
         🔁 Solicitar alteração de arte ou copy
       </button>
+    );
+  }
+
+  if (limpo) {
+    return (
+      <div className="flex flex-col gap-3">
+        <textarea
+          value={nota}
+          onChange={(e) => setNota(e.target.value)}
+          rows={8}
+          placeholder="O que precisa mudar? Ex.: corta mais o movimento no começo, troca a fonte da capa…"
+          className="w-full resize-y rounded-[12px] border border-[#E2E2E5] bg-white px-3.5 py-3 text-[14px] leading-[1.55] text-[#111113] outline-none focus:border-[#111113]"
+        />
+        <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-[#636369]">
+          <span>Mudar</span>
+          {(['arte', 'copy'] as Tipo[]).map((t) => {
+            const ativo = tipos.includes(t);
+            const quem = t === 'arte' ? responsaveis.arte : responsaveis.copy;
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => alternar(t)}
+                className={`rounded-full border px-3 py-1 font-semibold ${ativo ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E2E2E5] bg-white text-[#46464B] hover:bg-[#F4F4F5]'}`}
+              >
+                {t === 'arte' ? 'Arte' : 'Copy'}
+                {quem ? <span className={ativo ? 'text-white/70' : 'text-[#8A8A90]'}> · {quem.split(' ')[0]}</span> : null}
+              </button>
+            );
+          })}
+          <span className="ml-auto flex items-center gap-1.5">
+            até
+            <input
+              type="date"
+              value={prazo}
+              onChange={(e) => setPrazo(e.target.value)}
+              className="h-8 rounded-[8px] border border-[#E2E2E5] bg-white px-2 text-[12px] text-[#111113] outline-none focus:border-[#111113]"
+            />
+          </span>
+        </div>
+        {erro && <p className="rounded-[8px] bg-[#FDF6F6] px-2.5 py-1.5 text-[12px] text-[#7E211C]">{erro}</p>}
+        <button
+          type="button"
+          onClick={enviar}
+          disabled={enviando || tipos.length === 0 || nota.trim().length < 3}
+          className="rounded-full bg-[#111113] px-4 py-2.5 text-[13px] font-bold text-white hover:opacity-90 disabled:opacity-40"
+        >
+          {enviando ? 'Pedindo…' : 'Pedir alteração'}
+        </button>
+        <p className="text-center text-[11.5px] text-[#8A8A90]">Só a equipe vê. O cliente não recebe esse pedido.</p>
+      </div>
     );
   }
 

@@ -42,7 +42,8 @@ export async function POST(req: Request, { params }: { params: { tarefaId: strin
       const colab = session?.colaboradorId ? await getColaboradorById(session.colaboradorId).catch(() => null) : null;
       const quem = colab?.nome ?? 'Luiza';
       const cab = body?.alterado ? `✅ ${data.tarefa.tarefaTitulo} feita por ${quem}. O que mudou:` : `💬 ${quem} (${data.tarefa.tarefaTitulo}):`;
-      await comentarPost(data.tarefa.postId, `${cab}\n\n${texto.slice(0, 1800)}`);
+      // Nota interna: conversa da equipe, o cliente não vê no portal.
+      await comentarPost(data.tarefa.postId, `🔒 Nota interna · ${session?.email ?? 'oi@lud.digital'}\n\n${cab}\n\n${texto.slice(0, 1800)}`);
       return NextResponse.json({ ok: true });
     }
 

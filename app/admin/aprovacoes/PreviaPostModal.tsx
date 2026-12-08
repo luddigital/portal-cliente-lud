@@ -1118,7 +1118,7 @@ export function PreviaPostModal({
   }
 
   /** Pedir alteração de arte e/ou copy (o mesmo da página completa): no popover do topo e na aba Tarefas. */
-  function blocoAlteracao() {
+  function blocoAlteracao(limpo = false) {
     if (!preview) return null;
     const pedido = preview.tarefas.find((t) => t.titulo.trim() === 'Alteração | Post' && t.aberta && !t.finalizada);
     const resp = (titulo: string) => preview.tarefas.filter((t) => t.titulo.trim() === titulo).find((t) => t.pessoaNome)?.pessoaNome ?? null;
@@ -1139,6 +1139,7 @@ export function PreviaPostModal({
           comentarios={comentarios}
           responsaveis={{ arte: resp('Arte'), copy: resp('Briefing & Copy') }}
           claude={{ handle: handle ?? '', titulo: preview.titulo, aoUsar: () => { houveMutacao.current = true; carregar(); } }}
+          limpo={limpo}
         />
       </div>
     );
@@ -1597,15 +1598,10 @@ export function PreviaPostModal({
                       {/* Direita: arte e programação; na Aprovação | Arte, os comentários (a arte vai pro meio) */}
                       <div className={`flex min-w-0 flex-col gap-3 lg:sticky lg:self-start lg:overflow-y-auto lg:pb-4 ${pagina ? 'lg:top-[72px] lg:max-h-[calc(100vh-88px)]' : 'lg:top-0 lg:max-h-[calc(100vh-140px)]'}`}>
                         {aprovandoArte ? (
-                          <>
-                            <ComentariosLud postId={postId} notas={preview.notas ?? []} abaInicial="interna" />
-                            <div className="rounded-[18px] border border-[#E9E9EB] p-4">
-                              <b className="mb-2 flex items-center gap-2 text-[14px]">
-                                <span>✏️</span>Pedir alteração
-                              </b>
-                              {blocoAlteracao()}
-                            </div>
-                          </>
+                          <div className="flex flex-col gap-3 rounded-[18px] border border-[#E9E9EB] bg-white p-4">
+                            <b className="text-[15px] font-extrabold">Pedir alteração</b>
+                            {blocoAlteracao(true)}
+                          </div>
                         ) : (
                           <div id="secao-arte" className="flex scroll-mt-4 flex-col gap-3">
                             {colunaArte}
