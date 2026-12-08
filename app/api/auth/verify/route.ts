@@ -43,7 +43,7 @@ export async function GET(req: Request) {
   //      home permite trocar a qualquer momento.
   //   2) Cliente com 1 projeto → /
   //   3) Admin sem projeto → /admin
-  //   4) Colaborador sem projeto e não admin → /equipe/me
+  //   4) Colaborador sem projeto e não admin → /equipe/arte
   if (projetos.length > 1) {
     const escolhido = escolherProjetoPadrao(projetos);
     if (escolhido) setProjetoAtivo(escolhido.id);
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
       : ehAdmin
         ? '/admin'
         : colaborador
-          ? '/equipe/me'
+          ? '/equipe/arte' // equipe (designers) cai direto em Minhas artes
           : '/';
   return NextResponse.redirect(new URL(destino, url));
 }

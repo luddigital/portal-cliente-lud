@@ -30,6 +30,9 @@ export default async function EquipeMePage() {
     redirect('/');
   }
 
+  // Designer: a área dele agora é Minhas artes.
+  if (/design/i.test(colaborador.funcao ?? '')) redirect('/equipe/arte');
+
   const { pendentes, concluidas } = colaborador.pessoaUserId
     ? await listProducaoDoColaborador(colaborador.pessoaUserId)
     : { pendentes: [], concluidas: [] };
