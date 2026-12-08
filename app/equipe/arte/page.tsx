@@ -214,7 +214,6 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
             <p className="text-[12.5px] font-bold text-[#46464B]">{hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1)}</p>
             <h1 className="text-[30px] font-extrabold leading-[1.15] tracking-[-0.02em]">{quem === 'todas' && ver === 'artes' ? 'Artes' : titulo}</h1>
           </div>
-          <p className="text-[13px] text-[#636369]">Posts de dezembro em diante · tudo fica salvo no portal</p>
         </header>
 
         {ver === 'artes' && (
