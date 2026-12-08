@@ -5,6 +5,7 @@ import { Sidebar, TopbarMobile } from './_components/Sidebar';
 import { AbrirPostEmPopup } from './_components/AbrirPostEmPopup';
 import { AvisoWhatsapp } from './_components/AvisoWhatsapp';
 import { AvisoCadeiasDuplicadas } from './_components/AvisoCadeiasDuplicadas';
+import { AvisoNotionDesligado } from './_components/AvisoNotionDesligado';
 import { RefrescoAposConcluir } from './_components/RefrescoAposConcluir';
 
 export default async function AdminLayout({
@@ -25,6 +26,7 @@ export default async function AdminLayout({
       <div className="conteudo-admin transition-[padding] lg:pl-[var(--sb,68px)]">
         <AvisoWhatsapp />
         <AvisoCadeiasDuplicadas />
+        <AvisoNotionDesligado />
         <RefrescoAposConcluir />
         {children}
       </div>

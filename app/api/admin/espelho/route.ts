@@ -8,6 +8,7 @@ import { supabaseAdmin } from '@/lib/supabase';
 import { semTarefasDePost } from '@/lib/notion';
 import { processarComandos } from '@/lib/comandos-notion';
 import { limparCadeiasDuplicadas } from '@/lib/cadeias-duplicadas';
+import { desligarNotion, voltarProNotion } from '@/lib/voltar-notion';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -129,6 +130,14 @@ export async function POST(req: Request) {
   const sb = await supabaseAdmin();
   if (typeof body?.ligar === 'boolean') {
     await sb.from('notion_espelho_estado').update({ ligado: body.ligar }).in('base', body.bases ?? ['posts', 'tarefas', 'projetos', 'clientes', 'entregas', 'acessos', 'prestadores']);
+  }
+  // {notion: 'estado' | 'desligar' | 'voltar'}: liga/desliga o Notion (ver lib/voltar-notion).
+  if (body?.notion) {
+    if (body.notion === 'desligar') await desligarNotion();
+    const volta = body.notion === 'voltar' ? await voltarProNotion() : null;
+    const { data } = await sb.from('notion_espelho_estado').select('notion_desligado').eq('base', 'posts').maybeSingle();
+    const { count } = await sb.from('notion_espelho').select('id', { count: 'exact', head: true }).eq('dono_portal', true);
+    return NextResponse.json({ desligado: !!data?.notion_desligado, mexidasNoPortal: count ?? 0, volta });
   }
   // {duplicadas: 'ver' | 'limpar'}: tarefas abertas de cadeias repetidas (ver lib/cadeias-duplicadas).
   // 'limpar' só quando a Luiza pede (botão no admin).
