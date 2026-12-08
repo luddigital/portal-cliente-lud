@@ -201,6 +201,7 @@ export async function espelharDepoisDeGravar(pagina: any): Promise<void> {
     // tarefas irmãs) mudam sem mexer no last_edited: renova o post e as irmãs.
     if (base === 'tarefas') {
       const postId = pagina.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id;
+      if (postId) await recalcularPost(postId).catch(() => null);
       if (postId) {
         const p = renovarPostETarefas(postId).catch(() => null);
         try {
@@ -223,6 +224,7 @@ export async function renovarPostETarefas(postId: string): Promise<void> {
   if (post) await gravarPaginas('posts', [post]);
   const postDentro = post && (dataDe('posts', post) ?? '').slice(0, 10) >= CORTE;
   if (tarefas.length) await gravarPaginas('tarefas', tarefas, !!postDentro);
+  await recalcularPost(postId).catch(() => null);
 }
 
 async function lerTudo(base: Base, filter?: any): Promise<any[]> {
@@ -252,6 +254,7 @@ type Estado = {
   ultima_sync: string | null;
   marca_editado: string | null;
   ligado: boolean;
+  regras?: boolean;
 };
 
 export async function lerEstados(): Promise<Record<Base, Estado>> {
@@ -1050,4 +1053,63 @@ export async function conferirApagados(): Promise<{ posts: number; tarefas: numb
   await conferir('posts', sumiramP);
   await conferir('tarefas', suspeitas);
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Regras que hoje o Notion calcula (fórmulas), refeitas aqui na cópia:
+// - tarefa liberada (" Pronto"): a tarefa aberta mais cedo do post na ordem Ordem → Ordem (1)
+// - etapa do post ("Status Geral"): o título dessa tarefa
+// Assim o portal não depende do Notion pra saber em que etapa cada post está.
+// ---------------------------------------------------------------------------
+
+const FECHADOS = new Set(['Concluído', 'Cancelado', 'Reprovado', 'Excluída']);
+
+function ordemDa(t: any): string | null {
+  const o = t.properties?.['Ordem']?.select?.name ?? null;
+  if (!o) return null;
+  return `${o}.${t.properties?.['Ordem (1)']?.select?.name ?? '00'}`;
+}
+
+/** Calcula, pras tarefas de um post, qual está liberada e qual é a etapa. */
+export function calcularEtapa(tarefas: any[]): { liberada: any | null } {
+  const ordenadas = tarefas
+    .filter((t) => ordemDa(t) && !FECHADOS.has(t.properties?.[env.notion.taskProps.status]?.status?.name ?? ''))
+    .sort((a, b) => ordemDa(a)!.localeCompare(ordemDa(b)!) || (a.created_time ?? '').localeCompare(b.created_time ?? ''));
+  return { liberada: ordenadas[0] ?? null };
+}
+
+/** Refaz " Pronto" das tarefas e "Status Geral" do post na cópia. */
+export async function recalcularPost(postId: string, forcar = false): Promise<void> {
+  if (!forcar && !(await estadoRapido())?.posts?.regras) return;
+  const sb = await supabaseAdmin();
+  const pid = comTraco(postId);
+  const [{ data: post }, { data: ts }] = await Promise.all([
+    sb.from('notion_espelho').select('id,pagina').eq('id', pid).maybeSingle(),
+    sb.from('notion_espelho').select('id,pagina').eq('base', 'tarefas').eq('rel_post', pid).eq('arquivado', false),
+  ]);
+  if (!post || !ts?.length) return;
+  const tarefas = ts.map((r: any) => r.pagina);
+  const { liberada } = calcularEtapa(tarefas);
+  const mudou: any[] = [];
+  for (const t of tarefas) {
+    const prop = t.properties?.[env.notion.taskProps.pronto];
+    const quer = !!liberada && t.id === liberada.id;
+    if (!prop || prop.formula?.boolean !== quer) {
+      t.properties[env.notion.taskProps.pronto] = { id: prop?.id ?? 'pronto', type: 'formula', formula: { type: 'boolean', boolean: quer } };
+      mudou.push({ base: 'tarefas' as Base, pg: t });
+    }
+  }
+  // Etapa: só troca quando há tarefa aberta (post terminado mantém o que o Notion pôs).
+  if (liberada) {
+    const titulo = textoDe(liberada.properties?.['Tarefa']?.title).trim();
+    const sg = post.pagina.properties?.['Status Geral'];
+    if (sg?.formula?.string?.trim() !== titulo) {
+      post.pagina.properties['Status Geral'] = { id: sg?.id ?? 'sg', type: 'formula', formula: { type: 'string', string: titulo } };
+      mudou.push({ base: 'posts' as Base, pg: post.pagina });
+    }
+  }
+  for (const { base, pg } of mudou) {
+    await sb.from('notion_espelho').update({ pagina: pg, atualizado_em: new Date().toISOString() }).eq('id', pg.id);
+    void base;
+  }
 }
