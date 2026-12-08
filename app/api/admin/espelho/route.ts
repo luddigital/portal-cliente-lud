@@ -3,7 +3,7 @@ import { Client } from '@notionhq/client';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import { fetchDoNotion } from '@/lib/notionFetch';
-import { consultarNoEspelho, filhosNoEspelho, idsDasBases, lerEstados, rodarEspelho } from '@/lib/espelho';
+import { consultarNoEspelho, filhosNoEspelho, idsDasBases, lerEstados, recalcularPost, rodarEspelho } from '@/lib/espelho';
 import { supabaseAdmin } from '@/lib/supabase';
 import { semTarefasDePost } from '@/lib/notion';
 
@@ -127,6 +127,24 @@ export async function POST(req: Request) {
   const sb = await supabaseAdmin();
   if (typeof body?.ligar === 'boolean') {
     await sb.from('notion_espelho_estado').update({ ligado: body.ligar }).in('base', body.bases ?? ['posts', 'tarefas', 'projetos', 'clientes', 'entregas', 'acessos', 'prestadores']);
+  }
+  if (body?.regras !== undefined) {
+    await sb.from('notion_espelho_estado').update({ regras: !!body.regras }).eq('base', 'posts');
+  }
+  if (body?.recalcular) {
+    // Refaz etapa/tarefa liberada de todos os posts da cópia.
+    const ids: string[] = [];
+    let ultimo: string | null = null;
+    for (;;) {
+      let q = sb.from('notion_espelho').select('id').eq('base', 'posts').eq('arquivado', false).order('id').limit(1000);
+      if (ultimo) q = q.gt('id', ultimo);
+      const { data } = await q;
+      ids.push(...(data ?? []).map((r: any) => r.id));
+      if (!data || data.length < 1000) break;
+      ultimo = data[data.length - 1].id;
+    }
+    for (let i = 0; i < ids.length; i += 8) await Promise.all(ids.slice(i, i + 8).map((id) => recalcularPost(id, true).catch(() => null)));
+    return NextResponse.json({ recalculados: ids.length });
   }
   if (body?.rodar) {
     return NextResponse.json(await rodarEspelho(Math.min(Number(body.segundos) || 50, 270), true));
