@@ -82,7 +82,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-[22px] font-bold tracking-[-0.02em]">Arte</h1>
-            <p className="text-[13px] text-[#8A8A90]">Posts a partir de janeiro. Tudo o que você faz aqui fica salvo no Notion também.</p>
+            <p className="text-[13px] text-[#8A8A90]">Posts a partir de janeiro. Tudo o que você faz aqui fica salvo no portal.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {meuId && (
