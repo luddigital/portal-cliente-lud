@@ -1099,14 +1099,13 @@ export async function recalcularPost(postId: string, forcar = false): Promise<vo
       mudou.push({ base: 'tarefas' as Base, pg: t });
     }
   }
-  // Etapa: só troca quando há tarefa aberta (post terminado mantém o que o Notion pôs).
-  if (liberada) {
-    const titulo = textoDe(liberada.properties?.['Tarefa']?.title).trim();
-    const sg = post.pagina.properties?.['Status Geral'];
-    if (sg?.formula?.string?.trim() !== titulo) {
-      post.pagina.properties['Status Geral'] = { id: sg?.id ?? 'sg', type: 'formula', formula: { type: 'string', string: titulo } };
-      mudou.push({ base: 'posts' as Base, pg: post.pagina });
-    }
+  // Etapa: post marcado como Postado, ou sem nenhuma tarefa aberta, fica "✅ Postado" (igual à fórmula do Notion).
+  const statusPost = post.pagina.properties?.[env.notion.postProps.status]?.status?.name ?? '';
+  const etapa = statusPost === 'Postado' || !liberada ? '✅ Postado' : textoDe(liberada.properties?.['Tarefa']?.title).trim();
+  const sg = post.pagina.properties?.['Status Geral'];
+  if ((sg?.formula?.string ?? '').trim() !== etapa) {
+    post.pagina.properties['Status Geral'] = { id: sg?.id ?? 'sg', type: 'formula', formula: { type: 'string', string: etapa } };
+    mudou.push({ base: 'posts' as Base, pg: post.pagina });
   }
   for (const { base, pg } of mudou) {
     await sb.from('notion_espelho').update({ pagina: pg, atualizado_em: new Date().toISOString() }).eq('id', pg.id);
