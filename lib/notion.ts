@@ -285,6 +285,10 @@ const notion = {
       const a = semTarefasDePost(args);
       const doEspelho = await consultarNoEspelho(a).catch(() => null);
       if (doEspelho) return semTarefasDeEntrega(doEspelho);
+      // Com o Notion desligado isso traz dado velho: fica no log pra achar a consulta e trazer pra cópia.
+      if (['Postagens', 'Tarefas'].includes(nomeDaBase(args?.database_id)) && (await notionDesligado())) {
+        console.warn('[notion desligado] consulta foi pro Notion', nomeDaBase(args?.database_id), JSON.stringify(args?.filter ?? null).slice(0, 300));
+      }
       return comRetry(
         () => _notionRaw.databases.query(a).then(semTarefasDeEntrega),
         4,

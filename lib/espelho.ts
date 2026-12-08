@@ -809,7 +809,9 @@ export async function consultarNoEspelho(args: any, forcar = false): Promise<any
       if (lista && Date.now() - lista.ts < 120_000) return pedacoDaLista(lista.ordenadas, args);
       // Outro servidor começou a consulta: monta a lista de novo aqui (abaixo).
     }
-    if (!(await consultaNoRecorte(base, args.filter))) return null;
+    // Notion desligado: a cópia é o original, nada volta a consultar o Notion (ele está parado no tempo).
+    // O que está fora do recorte (antes de agosto) só não aparece.
+    if (!(await notionDesligado()) && !(await consultaNoRecorte(base, args.filter))) return null;
     const sb = await supabaseAdmin();
     // O construtor de consulta do Supabase muda a si mesmo a cada chamada: monta um novo a cada bloco.
     const montar = () =>
