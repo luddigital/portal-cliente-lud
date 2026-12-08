@@ -81,7 +81,8 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   };
   const per = (['atr', 'esta', 'prox', 'depois'].includes(searchParams.per ?? '') ? searchParams.per : '') as '' | 'atr' | 'esta' | 'prox' | 'depois';
   const visao = searchParams.visao === 'cliente' ? 'cliente' : 'data';
-  const liberadas = searchParams.lib === '1';
+  // Padrão: só as liberadas (o que dá pra fazer agora). ?lib=0 mostra tudo, com as travadas.
+  const liberadas = searchParams.lib !== '0';
   const noPeriodo = (t: TarefaDeArte) => !per || periodo(t) === per;
 
   // Abertas: liberadas e travadas (🔒 esperando a etapa anterior), a não ser com "Liberadas" ligado.
@@ -127,7 +128,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   );
 
   const url = (q: Record<string, string>) => {
-    const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...(per ? { per } : {}), ...(visao === 'cliente' ? { visao } : {}), ...(liberadas ? { lib: '1' } : {}), ...q });
+    const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...(per ? { per } : {}), ...(visao === 'cliente' ? { visao } : {}), ...(liberadas ? {} : { lib: '0' }), ...q });
     for (const k of ['per', 'visao', 'lib']) if (!p.get(k)) p.delete(k);
     if (p.get('cliente') === 'todos') p.delete('cliente');
     if (p.get('ver') === 'artes') p.delete('ver');
@@ -263,7 +264,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
         )}
 
         <FiltrosArte
-          base={{ ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...(per ? { per } : {}), ...(visao === 'cliente' ? { visao } : {}), ...(liberadas ? { lib: '1' } : {}) }}
+          base={{ ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...(per ? { per } : {}), ...(visao === 'cliente' ? { visao } : {}), ...(liberadas ? {} : { lib: '0' }) }}
           temPessoa={!!meuId}
           quem={quem}
           cliente={semTraco(cliente) || 'todos'}

@@ -36,7 +36,7 @@ export function FiltrosArte({
     <BarraFiltros
       esquerda={
         <>
-          {periodo && <AlternarLiberadas valor={periodo.liberadas} set={(v) => ir({ lib: v ? '1' : '' })} />}
+          {periodo && <AlternarLiberadas valor={periodo.liberadas} set={(v) => ir({ lib: v ? '' : '0' })} />}
           {periodo && (
             <PilulasPeriodo
               valor={periodo.per}
