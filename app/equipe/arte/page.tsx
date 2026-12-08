@@ -15,6 +15,13 @@ const semTraco = (s: string | null | undefined) => (s ?? '').replace(/-/g, '').t
 const ddmm = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
 const dia = (x: string) => Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10));
 const ehAlteracao = (t: { titulo: string }) => /altera/i.test(t.titulo);
+/** Data e horário da entrega, no fuso de São Paulo: "02/12 · 13:28". */
+const quando = (iso: string | null) => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const f = (o: Intl.DateTimeFormatOptions) => d.toLocaleString('pt-BR', { ...o, timeZone: 'America/Sao_Paulo' });
+  return `${f({ day: '2-digit', month: '2-digit' })} · ${f({ hour: '2-digit', minute: '2-digit' })}`;
+};
 
 /** Prazo da arte: chip com as cores de prazo do portal. */
 function chipPrazo(p: string | null, hoje: string): { txt: string; bg: string; cor: string } {
@@ -51,7 +58,7 @@ function Cliente({ handle }: { handle: string }) {
 }
 
 
-export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string; como?: string } }) {
+export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string; como?: string; mes?: string } }) {
   const session = await getSession();
   if (!session) redirect('/login');
   if (!ehDaEquipe(session)) redirect('/');
@@ -91,7 +98,16 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   const esperando = minhas.filter((t) => !t.pronto).sort(ordPrazo);
   const entreguesF = entregues.filter((a) => doFiltro(a.projetoId));
   const emAprovacao = entreguesF.filter((a) => a.emAprovacao);
-  const jaEntregues = entreguesF.filter((a) => !a.emAprovacao);
+  const todasEntregues = entreguesF.filter((a) => !a.emAprovacao);
+  // Entregues: uma aba por mês da entrega (o mais recente primeiro).
+  const mesDe = (a: ArteEntregue) => String(a.finalizada ?? '').slice(0, 7);
+  const meses = [...new Set(todasEntregues.map(mesDe).filter(Boolean))].sort().reverse();
+  const mes = searchParams.mes && meses.includes(searchParams.mes) ? searchParams.mes : meses[0] ?? '';
+  const jaEntregues = todasEntregues.filter((a) => mesDe(a) === mes);
+  const nomeMes = (m: string) => {
+    const t = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(' de ', ' ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
 
   const atrasadas = [...alteracoes, ...praFazer].filter((t) => t.prazo && t.prazo <= hoje).length;
   const semana = [...alteracoes, ...praFazer].filter((t) => t.prazo && t.prazo > hoje && dia(t.prazo) - dia(hoje) <= 7 * 86_400_000).length;
@@ -144,9 +160,9 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   const LinhaEntregue = ({ a }: { a: ArteEntregue }) => (
     <Link
       href={`/post/${a.postId}?voltar=${encodeURIComponent('/equipe/arte?ver=' + ver)}`}
-      className="grid grid-cols-[100px_minmax(0,1fr)] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[100px_minmax(0,1fr)_190px_190px]"
+      className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-3.5 border-t border-[#F2F2F4] py-3 hover:bg-[#FAFAFA] md:grid-cols-[112px_minmax(0,1fr)_190px_190px]"
     >
-      <span className="justify-self-start whitespace-nowrap rounded-full bg-[#F4F4F5] px-2.5 py-[3px] text-[11.5px] font-extrabold text-[#46464B]">{ddmm(a.finalizada?.slice(0, 10) ?? null)}</span>
+      <span className="justify-self-start whitespace-nowrap rounded-full bg-[#F4F4F5] px-2.5 py-[3px] text-[11.5px] font-extrabold text-[#46464B]">{quando(a.finalizada)}</span>
       <span className="flex min-w-0 flex-col gap-[3px]">
         <b className="truncate text-[14px] font-bold">{a.postTitulo}</b>
         <span className="truncate text-[12.5px] text-[#636369]">post de {ddmm(a.postData)}</span>
@@ -245,15 +261,30 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
         )}
 
         {ver === 'aprovacao' && (
-          <Bloco titulo="Em aprovação" sub="arte entregue, esperando a Luiza ou o cliente" n={emAprovacao.length}>
+          <Bloco titulo="Em aprovação" n={emAprovacao.length}>
             {emAprovacao.length ? emAprovacao.map((a) => <LinhaEntregue key={a.tarefaId} a={a} />) : <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nada em aprovação.</p>}
           </Bloco>
         )}
 
         {ver === 'entregues' && (
-          <Bloco titulo="Entregues" sub="arte aprovada" n={jaEntregues.length}>
+          <>
+          {meses.length > 1 && (
+            <nav aria-label="Meses" className="flex flex-wrap gap-1.5">
+              {meses.map((m) => (
+                <Link
+                  key={m}
+                  href={url({ mes: m })}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-[12.5px] font-semibold ${m === mes ? 'border-[#111113] bg-[#111113] text-white' : 'border-[#E2E2E5] bg-white text-[#46464B] hover:bg-[#F4F4F5]'}`}
+                >
+                  {nomeMes(m)} <span className={m === mes ? 'text-white/70' : 'text-[#8A8A90]'}>{todasEntregues.filter((a) => mesDe(a) === m).length}</span>
+                </Link>
+              ))}
+            </nav>
+          )}
+          <Bloco titulo={mes ? `Entregues em ${nomeMes(mes).split(' ')[0].toLowerCase()}` : 'Entregues'} n={jaEntregues.length}>
             {jaEntregues.length ? jaEntregues.map((a) => <LinhaEntregue key={a.tarefaId} a={a} />) : <p className="border-t border-[#F2F2F4] py-3 text-[13px] text-[#636369]">Nada ainda.</p>}
           </Bloco>
+          </>
         )}
       </div>
     </CascaEquipe>
