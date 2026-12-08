@@ -1,6 +1,11 @@
 /**
- * Resumo do fim da tarde (16h, seg a sex): uma mensagem por cliente, no GRUPO,
- * com tudo que ainda está com ele: aprovações, materiais, informações…
+ * Resumo do fim da tarde (16h): uma mensagem por cliente, no GRUPO, com o que ainda está com ele.
+ *
+ * Quando sai (pra não virar excesso de aviso):
+ *  - SEXTA: tudo que está com o cliente, pra ele resolver no fim de semana;
+ *  - SEGUNDA: o que continua com ele, avisando que hoje é o último dia;
+ *  - TERÇA A QUINTA: só o pontual: post com prazo hoje/amanhã ou que vai ao ar em até 3 dias,
+ *    e só se não teve mensagem sobre ele nos últimos 2 dias.
  *
  *  - entra só post que o cliente já recebeu nessa rodada (houve mensagem depois da última mudança);
  *  - sai o post que já teve mensagem do portal hoje (reaprovação automática, lembrete…);
@@ -26,6 +31,14 @@ export type PostDoResumo = {
   fora: boolean;
   motivoFora?: string;
 };
+export type ModoResumo = 'sexta' | 'segunda' | 'pontual' | 'nenhum';
+/** Qual resumo sai hoje (dia da semana em São Paulo). */
+export function modoDoResumo(hoje = hojeEmSaoPaulo()): ModoResumo {
+  const d = new Date(`${hoje}T12:00:00Z`).getUTCDay();
+  return d === 5 ? 'sexta' : d === 1 ? 'segunda' : d >= 2 && d <= 4 ? 'pontual' : 'nenhum';
+}
+const somaDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 export type ResumoDoCliente = { projetoId: string; projetoNome: string; grupoId: string | null; grupoNome: string | null; posts: PostDoResumo[]; mensagem: string };
 
 const sem = (id: string) => id.replace(/-/g, '');
@@ -62,7 +75,7 @@ export function grupoDaEtapa(etapa: string): string {
 }
 const ORDEM_GRUPOS = ['Pra aprovar', 'Materiais pra enviar', 'Informações pra mandar', 'Outras coisas com você'];
 
-function montarMensagem(apelido: string, posts: PostDoResumo[], _textos: Record<string, string>, hoje: string): string {
+function montarMensagem(apelido: string, posts: PostDoResumo[], _textos: Record<string, string>, hoje: string, modo: ModoResumo = 'sexta'): string {
   const linha = (p: PostDoResumo) => {
     const prazo = !p.prazo ? '' : p.prazo.slice(0, 10) < hoje ? `prazo era ${diaCurto(p.prazo.slice(0, 10))}` : p.prazo.slice(0, 10) === hoje ? 'prazo termina hoje' : `prazo até ${diaCurto(p.prazo.slice(0, 10))}`;
     const info = [prazo, p.abriu ? '' : 'você ainda não abriu'].filter(Boolean).join(' · ');
@@ -74,7 +87,11 @@ function montarMensagem(apelido: string, posts: PostDoResumo[], _textos: Record<
   }).filter(Boolean);
   // Copy da Luiza: resumo + empurrãozinho pro portal (educar o cliente a usar o portal).
   return [
-    `Oi, ${apelido}! Esse é um resumo do que está em aberto.`,
+    modo === 'segunda'
+      ? `Oi, ${apelido}! Hoje é o último dia pra resolver o que está abaixo e a gente manter as datas de postagem.`
+      : modo === 'pontual'
+        ? `Oi, ${apelido}! Passando só porque esses posts estão perto do prazo.`
+        : `Oi, ${apelido}! Antes do fim de semana, um resumo do que ainda está com você. Se der, aproveita o fim de semana pra resolver.`,
     ...blocos,
     `Os links de cada post estão aqui, mas você pode conferir tudo o que está aberto no portal:\n${env.app.url}`,
   ].join('\n\n');
@@ -82,6 +99,7 @@ function montarMensagem(apelido: string, posts: PostDoResumo[], _textos: Record<
 
 export async function planejarResumo(): Promise<ResumoDoCliente[]> {
   const hoje = hojeEmSaoPaulo();
+  const modo = modoDoResumo(hoje);
   const tarefas = await listarTarefasAbertasDeTodos();
   const porPost = new Map<string, (typeof tarefas)[number]>();
   for (const t of tarefas) {
@@ -115,8 +133,14 @@ export async function planejarResumo(): Promise<ResumoDoCliente[]> {
       abriu: !/aprova/i.test(t.titulo) || (vistas[postId] ?? []).some(daRodada),
       fora: false,
     };
-    if (msgs.some((m) => diaSp(m.enviadoEm) === hoje)) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem hoje' });
+    const prazoDia = p.prazo?.slice(0, 10) ?? null;
+    const postDia = ((t as any).postData ?? null)?.slice(0, 10) ?? null;
+    const urgente = (!!prazoDia && prazoDia >= hoje && prazoDia <= somaDias(hoje, 1)) || (!!postDia && postDia >= hoje && postDia <= somaDias(hoje, 3));
+    if (modo === 'nenhum') Object.assign(p, { fora: true, motivoFora: 'fim de semana' });
+    else if (msgs.some((m) => diaSp(m.enviadoEm) === hoje)) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem hoje' });
     else if (fora.has(sem(postId))) Object.assign(p, { fora: true, motivoFora: 'você tirou do resumo de hoje' });
+    else if (modo === 'pontual' && !urgente) Object.assign(p, { fora: true, motivoFora: 'sem urgência: vai na sexta' });
+    else if (modo === 'pontual' && msgs.some((m) => diaSp(m.enviadoEm) >= somaDias(hoje, -2))) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem nos últimos 2 dias' });
     porProjeto.set(t.projetoId!, [...(porProjeto.get(t.projetoId!) ?? []), p]);
   }
 
@@ -133,7 +157,7 @@ export async function planejarResumo(): Promise<ResumoDoCliente[]> {
       grupoId: grupo?.id ?? null,
       grupoNome: grupo?.nome ?? null,
       posts,
-      mensagem: vao.length ? montarMensagem(grupo?.apelido?.trim() || nome, vao, textos, hoje) : '',
+      mensagem: vao.length ? montarMensagem(grupo?.apelido?.trim() || nome, vao, textos, hoje, modo) : '',
     });
   }
   return out.sort((a, b) => a.projetoNome.localeCompare(b.projetoNome, 'pt-BR'));
