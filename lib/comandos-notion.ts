@@ -6,10 +6,14 @@
  * ("Status": "Concluído", "date:Data Postagem:start": "2027-01-04", relação como lista de
  * links...). Aqui o portal traduz pro formato da API e aplica pelo cliente de sempre
  * (`notionCliente`), que grava na cópia e refaz as regras do post.
+ *
+ * Também recebe das skills do Claude:
+ *  - 'alteracao' {tipos, prazo, nota, alteracaoPostId?}: o mesmo do botão Pedir alteração;
+ *  - 'nota' {texto}: nota interna no post.
  */
 import { supabaseSemCache as supabaseAdmin } from './supabase';
 import { idsDasBases, notionDesligado } from './espelho';
-import { notionCliente } from './notion';
+import { comentarPost, notionCliente, solicitarAlteracaoDoPost } from './notion';
 
 // Fontes de dados do Notion (como o MCP chama) → base da cópia.
 const FONTES: Record<string, 'posts' | 'tarefas'> = {
@@ -110,7 +114,19 @@ export async function processarComandos(limite = 60): Promise<{ feitos: number; 
   const modelos: Record<string, Record<string, any>> = {};
   for (const c of data ?? []) {
     try {
-      if (c.tipo === 'atualizar') {
+      if (c.tipo === 'alteracao') {
+        // Mesmo que o botão "Pedir alteração" do portal: cria Alteração | X + Aprovação | X com o texto na tarefa.
+        const p = c.propriedades ?? {};
+        const tipos = (Array.isArray(p.tipos) ? p.tipos : []).filter((t: any) => t === 'arte' || t === 'copy');
+        if (!tipos.length) throw new Error('alteração sem tipos (arte/copy)');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.prazo ?? ''))) throw new Error('alteração sem prazo YYYY-MM-DD');
+        await solicitarAlteracaoDoPost({ postId: c.pagina_id, tipos, prazo: p.prazo, nota: p.nota ?? null, alteracaoPostId: p.alteracaoPostId ?? null });
+      } else if (c.tipo === 'nota') {
+        // Nota interna no post (o cliente não vê no portal).
+        const texto = String(c.propriedades?.texto ?? '').trim();
+        if (!texto) throw new Error('nota vazia');
+        await comentarPost(c.pagina_id, `🔒 Nota interna · oi@lud.digital\n\n${texto.slice(0, 1800)}`);
+      } else if (c.tipo === 'atualizar') {
         const { data: pg } = await sb.from('notion_espelho').select('pagina').eq('id', c.pagina_id).maybeSingle();
         if (!pg) throw new Error('página não está na cópia');
         const props = traduzirPropriedades(pg.pagina?.properties ?? {}, c.propriedades);
