@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/auth';
 import { ALTERACOES_NO_PORTAL_DESDE, ARTE_NO_PORTAL_DESDE, ehDaEquipe, listarArtesEntregues, type ArteEntregue } from '@/lib/equipe';
-import { getColaboradorById, listAllProjetos, listarTarefasDeArte, type TarefaDeArte } from '@/lib/notion';
+import { getColaboradorById, listColaboradores, listAllProjetos, listarTarefasDeArte, type TarefaDeArte } from '@/lib/notion';
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
 import { hojeEmSaoPaulo } from '@/lib/lembrete-aprovacao';
 import { CascaEquipe, type AbaEquipe } from '../_Casca';
@@ -58,12 +58,15 @@ const Carrossel = () => (
   </span>
 );
 
-export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string } }) {
+export default async function ArtePage({ searchParams }: { searchParams: { quem?: string; cliente?: string; ver?: string; como?: string } }) {
   const session = await getSession();
   if (!session) redirect('/login');
   if (!ehDaEquipe(session)) redirect('/');
 
-  const colab = session.colaboradorId ? await getColaboradorById(session.colaboradorId).catch(() => null) : null;
+  // Admin pode ver a tela como um designer: ?como=<id do colaborador> (só leitura da lista).
+  const ehAdmin = !session.colaboradorId;
+  const como = ehAdmin && searchParams.como ? (await listColaboradores().catch(() => [])).find((c) => c.id.replace(/-/g, '') === searchParams.como!.replace(/-/g, '')) ?? null : null;
+  const colab = como ?? (session.colaboradorId ? await getColaboradorById(session.colaboradorId).catch(() => null) : null);
   const meuId = colab?.pessoaUserId ?? null;
   const quem = searchParams.quem ?? (meuId ? 'minhas' : 'todas');
   const filtroPessoa = quem === 'minhas' ? meuId : null;
@@ -97,7 +100,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   const clientesComArte = [...new Set([...tarefas.map((t) => semTraco(t.projetoId)), ...entregues.map((a) => semTraco(a.projetoId))])].filter(Boolean);
 
   const url = (q: Record<string, string>) => {
-    const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...q });
+    const p = new URLSearchParams({ quem, cliente, ...(ver !== 'artes' ? { ver } : {}), ...(como ? { como: como.id } : {}), ...q });
     if (p.get('ver') === 'artes') p.delete('ver');
     return `/equipe/arte?${p}`;
   };
@@ -189,7 +192,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
   const hojeTxt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' });
 
   return (
-    <CascaEquipe aba={aba} contas={{ artes: alteracoes.length + praFazer.length, alteracoes: alteracoes.length }}>
+    <CascaEquipe aba={aba} contas={{ artes: alteracoes.length + praFazer.length, alteracoes: alteracoes.length }} como={como ? { nome: como.nome, funcao: como.funcao } : null}>
       <div className="mx-auto flex max-w-[1180px] flex-col gap-[18px]">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>

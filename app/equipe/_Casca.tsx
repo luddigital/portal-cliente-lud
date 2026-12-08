@@ -40,12 +40,12 @@ function Item({ href, ativo, rotulo, conta, alerta, children }: { href: string; 
   );
 }
 
-export async function CascaEquipe({ aba, contas, children }: { aba: AbaEquipe; contas?: { artes?: number; alteracoes?: number }; children: React.ReactNode }) {
+export async function CascaEquipe({ aba, contas, como, children }: { aba: AbaEquipe; contas?: { artes?: number; alteracoes?: number }; como?: { nome: string; funcao: string | null } | null; children: React.ReactNode }) {
   const session = await getSession();
   const ehAdmin = !!session && env.auth.adminEmails.includes(session.email.trim().toLowerCase());
   const colab = session?.colaboradorId ? await getColaboradorById(session.colaboradorId).catch(() => null) : null;
-  const nome = colab?.nome ?? (ehAdmin ? 'Luiza Sousa' : session?.email ?? '');
-  const funcao = colab?.funcao ?? (ehAdmin ? 'Lud.' : 'Equipe');
+  const nome = como?.nome ?? colab?.nome ?? (ehAdmin ? 'Luiza Sousa' : session?.email ?? '');
+  const funcao = como ? `${como.funcao ?? 'Equipe'} · você vendo como` : colab?.funcao ?? (ehAdmin ? 'Lud.' : 'Equipe');
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#111113] lg:flex">
