@@ -31,7 +31,7 @@ function cardsDe(roteiro: string): { rotulo: string; texto: string[]; imagem: st
   for (const l0 of roteiro.split('\n')) {
     const l = l0.trim();
     if (!l) continue;
-    const cab = l.match(/^(card|take|lâmina|lamina|slide|cena|tela)\s*\d+.*$/i);
+    const cab = l.match(/^(cards?|takes?|lâminas?|laminas?|slides?|cenas?|telas?)\s*\d+.*$/i);
     if (cab) {
       atual = { rotulo: l.replace(/\s*[:–-]\s*$/, ''), texto: [], imagem: [] };
       out.push(atual);
@@ -56,7 +56,8 @@ function resumoDoBriefing(briefing: string) {
       .map((x) => x.replace(/\.$/, '').trim())
       .filter(Boolean);
   return {
-    deve: lista(pega(/^deve ter:\s*/i)),
+    // Posts antigos (Notion) trazem "Arte: ..." em vez de "Deve ter:".
+    deve: lista(pega(/^deve ter:\s*/i) || pega(/^arte:\s*/i).replace(/\.\s+/g, '; ')),
     naoPode: lista(pega(/^n[aã]o pode ter:\s*/i)),
     estrutura: lista(pega(/^estrutura visual:\s*/i).replace(/,\s*/g, '; ')),
     tom: pega(/^tom[^:]*:\s*/i).split('.')[0],
