@@ -158,7 +158,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
       projetoNome: nomeProjeto.get(semTraco(a.projetoId)) ?? null,
       foto: fotos.get(semTraco(a.projetoId)) ?? null,
       pessoa: filtroPessoa && colab ? colab.nome : null,
-      pessoaAvatar: null,
+      pessoaAvatar: filtroPessoa ? tarefas.find((t) => t.pessoaId === filtroPessoa && t.pessoaAvatar)?.pessoaAvatar ?? null : null,
       acao: 'Ver post',
     };
   };
@@ -256,7 +256,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
         {ver === 'alteracoes' && <TabelaArte blocos={blocosDe(alteracoes)} hoje={hoje} vazio="Nenhuma alteração pedida. 🎉" />}
 
         {ver === 'aprovacao' && (
-          <TabelaArte blocos={[{ id: 'aprov', titulo: 'Em aprovação', linhas: emAprovacao.map(linhaEntregue) }]} hoje={hoje} vazio="Nada em aprovação." />
+          <TabelaArte blocos={[{ id: 'aprov', titulo: '', linhas: emAprovacao.map(linhaEntregue) }]} hoje={hoje} vazio="Nada em aprovação." />
         )}
 
         {ver === 'entregues' && (
@@ -278,7 +278,7 @@ export default async function ArtePage({ searchParams }: { searchParams: { quem?
                 })}
               </nav>
             )}
-            <TabelaArte blocos={[{ id: 'ent', titulo: mes ? nomeMes(mes) : 'Entregues', linhas: jaEntregues.map(linhaEntregue) }]} hoje={hoje} vazio="Nada ainda." />
+            <TabelaArte blocos={[{ id: 'ent', titulo: meses.length > 1 ? '' : mes ? nomeMes(mes) : 'Entregues', linhas: jaEntregues.map(linhaEntregue) }]} hoje={hoje} vazio="Nada ainda." />
           </>
         )}
       </div>

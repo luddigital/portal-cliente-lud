@@ -66,13 +66,13 @@ export function TabelaArte({ blocos, hoje, vazio = 'Nada por aqui. 🎉' }: { bl
           </div>
         ) : (
           <section key={b.id} className={`flex flex-col gap-1.5 ${b.dentro ? 'pl-4' : ''}`}>
-            <div className="flex items-baseline gap-2 py-1">
+            {b.titulo && <div className="flex items-baseline gap-2 py-1">
               <b className={`${b.dentro ? 'text-[14px]' : 'text-[15px]'} ${b.vermelho ? 'text-[var(--prazo-atrasado)]' : ''}`}>{b.titulo}</b>
               <span className="text-[12.5px] text-[#A1A1A8]">
                 {b.sub ? `${b.sub} · ` : ''}
                 {b.linhas.length}
               </span>
-            </div>
+            </div>}
             <div className="overflow-x-auto rounded-[12px] border border-[#EDEDEF] bg-white">
               {b.linhas.length === 0 ? (
                 <p className="px-4 py-4 text-center text-[12.5px] text-[#A1A1A8]">Nada aqui.</p>
