@@ -142,6 +142,12 @@ export function invalidarTudo() {
   pageCache.clear();
 }
 
+/** uuid com tracinhos (o formato do id do post guardado no portal). */
+function comTracos(id: string): string {
+  const x = id.replace(/-/g, '').toLowerCase();
+  return x.length === 32 ? `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}` : id;
+}
+
 const _notionRaw = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
 
 /**
@@ -4806,6 +4812,8 @@ export async function atualizarStatusPost(
 
 export async function comentarPost(postId: string, texto: string): Promise<void> {
   if (ehPostDoPortal(postId)) return comentarPostDoPortal(postId, texto, null);
+  // Notion desligado: o comentário fica no portal (conteudo_comentarios), com o id do post.
+  if (await notionDesligado()) return comentarPostDoPortal(comTracos(postId), texto, null);
   // Notion limita cada rich_text item em 2000 chars — quebramos em pedaços.
   const LIMITE = 1900;
   const pedacos: string[] = [];
@@ -4838,6 +4846,8 @@ export async function lerComentariosDoPost(
   postId: string,
 ): Promise<ComentarioPost[]> {
   if (ehPostDoPortal(postId)) return lerComentariosDoPortal(postId);
+  // Notion desligado: os comentários (os importados do Notion e os novos) estão no portal.
+  if (await notionDesligado()) return lerComentariosDoPortal(comTracos(postId));
   try {
     const out: ComentarioPost[] = [];
     let cursor: string | undefined;
@@ -5505,16 +5515,7 @@ async function _listAtualizacoesRecentesUncached(
 
         // 6b) Comentários (top 3 mais recentes)
         try {
-          const comResp = await notion.comments.list({ block_id: page.id });
-          const comentarios = (comResp.results as any[])
-            .map((c) => ({
-              id: c.id,
-              texto: (c.rich_text ?? [])
-                .map((r: any) => r.plain_text)
-                .join('')
-                .trim(),
-              criadoEm: c.created_time as string,
-            }))
+          const comentarios = (await lerComentariosDoPost(page.id))
             .filter((c) => c.texto.length > 0)
             .sort((a, b) => b.criadoEm.localeCompare(a.criadoEm))
             .slice(0, 3);

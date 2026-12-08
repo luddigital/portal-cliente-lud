@@ -9,6 +9,7 @@ import { semTarefasDePost } from '@/lib/notion';
 import { processarComandos } from '@/lib/comandos-notion';
 import { limparCadeiasDuplicadas } from '@/lib/cadeias-duplicadas';
 import { desligarNotion, voltarProNotion } from '@/lib/voltar-notion';
+import { importarComentariosDoNotion } from '@/lib/importar-comentarios';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -138,6 +139,10 @@ export async function POST(req: Request) {
     const { data } = await sb.from('notion_espelho_estado').select('notion_desligado').eq('base', 'posts').maybeSingle();
     const { count } = await sb.from('notion_espelho').select('id', { count: 'exact', head: true }).eq('dono_portal', true);
     return NextResponse.json({ desligado: !!data?.notion_desligado, mexidasNoPortal: count ?? 0, volta });
+  }
+  // {comentarios: 'importar', de, quantos}: traz os comentários dos posts do Notion pro portal.
+  if (body?.comentarios === 'importar') {
+    return NextResponse.json(await importarComentariosDoNotion(Number(body.de ?? 0), Math.min(Number(body.quantos ?? 100), 200)));
   }
   // {duplicadas: 'ver' | 'limpar'}: tarefas abertas de cadeias repetidas (ver lib/cadeias-duplicadas).
   // 'limpar' só quando a Luiza pede (botão no admin).
