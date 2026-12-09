@@ -646,7 +646,9 @@ function avaliar(pg: any, f: any): boolean {
   }
   const nome = f.property;
   if (typeof nome !== 'string') throw new NaoSei('filtro sem propriedade');
-  const p = pg.properties?.[nome];
+  // Página criada pelo portal/artefato só com algumas propriedades: a que falta conta como vazia
+  // (como o Notion faz). Fórmula que falta não dá pra calcular: aí vai pro caminho antigo.
+  const p = pg.properties?.[nome] ?? (f.formula ? null : {});
   if (!p) throw new NaoSei(`propriedade ${nome}`);
   if (f.title || f.rich_text) {
     const rt = p.title ?? p.rich_text;
