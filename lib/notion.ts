@@ -2764,9 +2764,12 @@ export async function listPostsDoMes(
   const cacheKey = `${[...projetoIds].sort().join(',')}-${year}-${month}`;
   const inicioMes = `${year}-${String(month).padStart(2, '0')}-01`;
   const fimMes = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-  return postsDoMesCache.get(cacheKey, async () =>
-    mesclarComPortal(await _listPostsDoMesCached(projetoIds, year, month), { projetoIds, inicio: inicioMes, fim: fimMes }),
-  );
+  const montar = async () =>
+    mesclarComPortal(await _listPostsDoMesCached(projetoIds, year, month), { projetoIds, inicio: inicioMes, fim: fimMes });
+  // Quem acabou de mexer (cookie de 2 min) não pega a cópia guardada na memória deste servidor:
+  // a etapa do post tem que aparecer já atualizada no calendário.
+  if (acabouDeMudar()) return montar();
+  return postsDoMesCache.get(cacheKey, montar);
 }
 
 /** Mapa data (YYYY-MM-DD) -> título do post no Notion, pra casar com os posts

@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useAoMudarPost } from '@/app/admin/_ui/postMudou';
 import Link from 'next/link';
 import type { PostCalendario } from '@/lib/notion';
 import { CalendarMes } from '@/app/_components/CalendarMes';
@@ -63,6 +64,14 @@ export function CalendarioProjeto({
       setCarregando(false);
     }
   }
+
+  // Página recarregou (router.refresh) com o mês de início: usa os posts novos.
+  useEffect(() => {
+    if (atual.ano === ano && atual.mes === mes) setPosts(postsIniciais);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [postsIniciais]);
+  // Mudou algo no popup do post: recarrega o mês que está na tela.
+  useAoMudarPost(() => irPara(0));
 
   const lista = useMemo(
     () => [...posts].sort((a, b) => a.data.localeCompare(b.data)),

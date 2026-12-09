@@ -1,4 +1,5 @@
 'use client';
+import { avisarPostMudou } from '../_ui/postMudou';
 import { ComentariosLud } from '@/app/post/[id]/ComentariosLud';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -1052,8 +1053,12 @@ export function PreviaPostModal({
   // A tela de trás atualiza quando o popup fecha (não no meio do fluxo).
   useEffect(() => {
     return () => {
-      if (houveMutacao.current) startTransition(() => router.refresh());
+      if (houveMutacao.current) {
+        startTransition(() => router.refresh());
+        avisarPostMudou(postId); // calendários e listas que guardam os posts recarregam
+      }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   // ESC fecha; setas trocam a arte.

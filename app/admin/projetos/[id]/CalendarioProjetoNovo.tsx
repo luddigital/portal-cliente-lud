@@ -7,6 +7,7 @@
  * post abre a prévia (PreviaPostModal).
  */
 import { useEffect, useMemo, useState } from 'react';
+import { useAoMudarPost } from '@/app/admin/_ui/postMudou';
 import Link from 'next/link';
 import type { PostCalendario } from '@/lib/notion';
 import { PreviaPostModal } from '../../aprovacoes/PreviaPostModal';
@@ -46,6 +47,12 @@ export function CalendarioProjetoNovo({
   const [carregando, setCarregando] = useState(0);
   const [erro, setErro] = useState(false);
   const [previa, setPrevia] = useState<string | null>(null);
+  const [versao, setVersao] = useState(0);
+  // Mudou algo no popup do post: esquece os meses guardados e busca de novo o que está na tela.
+  useAoMudarPost(() => {
+    setPorMes({});
+    setVersao((v) => v + 1);
+  });
 
   async function garantirMes(a: number, m: number) {
     const k = chaveMes(a, m);
@@ -70,12 +77,12 @@ export function CalendarioProjetoNovo({
     if (visao !== 'semana') return;
     for (const d of [semana[0], semana[6]]) garantirMes(Number(d.slice(0, 4)), Number(d.slice(5, 7)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [semana, visao]);
+  }, [semana, visao, versao]);
   useEffect(() => {
     if (visao === 'semana') return;
     garantirMes(atual.ano, atual.mes);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atual, visao]);
+  }, [atual, visao, versao]);
 
   const todos = useMemo(() => Object.values(porMes).flat(), [porMes]);
   const doDia = (iso: string) => todos.filter((p) => p.data?.slice(0, 10) === iso);
