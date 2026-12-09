@@ -349,3 +349,91 @@ export async function rodarFilaPortalParaPagina(limite = 15): Promise<{ feitos: 
   }
   return { feitos, erros, detalhes };
 }
+
+// ---------------------------------------------------------------------------
+// Comando `texto` (notion_comandos): o artefato escreve direto nas seções da página.
+// ---------------------------------------------------------------------------
+
+export const CAMPOS_DE_TEXTO = ['ideia', 'porque', 'info', 'mat', 'refs', 'briefing', 'copy', 'voice', 'legenda'] as const;
+export type CampoDeTexto = (typeof CAMPOS_DE_TEXTO)[number];
+
+const RE_REFS = /^referencias/;
+const ehCalloutDoVoice = (b: Bloco) => b.type === 'callout' && /^texto (para|pra) gravacao/.test(norm(b.texto));
+const ehCalloutDoGravar = (b: Bloco) => b.type === 'callout' && /gravacao de voice ?over/.test(norm(b.texto)) && !ehCalloutDoVoice(b);
+
+/** Callout "Texto para gravação de Voice Over": troca todos os filhos pelo texto (cria a callout se faltar). */
+async function trocarVoice(paginaId: string, blocos: Bloco[], texto: string): Promise<boolean> {
+  let caixa = blocos.find(ehCalloutDoVoice);
+  if (!caixa) {
+    if (!texto) return true; // nada pra apagar
+    // Cria logo depois da callout "→ Gravação de Voice Over…" (ou da caixa de Materiais).
+    let ancora = blocos.find(ehCalloutDoGravar);
+    if (!ancora) {
+      const i = acharTitulo(blocos, RE.mat);
+      if (i >= 0) ancora = blocos.slice(i + 1).find((b) => b.pai === blocos[i].pai && b.type === 'callout') ?? blocos[i];
+    }
+    if (!ancora) return false;
+    const r: any = await notion.blocks.children.append({
+      block_id: ancora.pai || limpaId(paginaId),
+      after: ancora.id,
+      children: [
+        {
+          object: 'block',
+          type: 'callout',
+          callout: {
+            rich_text: [{ type: 'text', text: { content: 'Texto para gravação de Voice Over' } }],
+            icon: { type: 'icon', icon: { name: 'hand', color: 'gray' } },
+            color: 'default',
+          },
+        },
+      ],
+    } as any);
+    const id = r?.results?.[0]?.id;
+    if (!id) return false;
+    caixa = { id, type: 'callout', texto: 'Texto para gravação de Voice Over', pai: ancora.pai, filhos: false, raw: null };
+  }
+  // Primeiro coloca o novo, depois apaga o antigo: se falhar no meio, nada some.
+  const antigos = blocos.filter((b) => b.pai === caixa!.id.replace(/-/g, ''));
+  const novos = paraBlocos(texto);
+  if (novos.length) await notion.blocks.children.append({ block_id: caixa.id, children: novos } as any);
+  await apagar(antigos);
+  return true;
+}
+
+/**
+ * Aplica na página do post (na cópia) as seções que vieram no comando. Campo ausente
+ * não mexe; texto vazio apaga o conteúdo da seção. Sem limite de dias.
+ */
+export async function aplicarTextoNaPagina(
+  paginaId: string,
+  campos: Partial<Record<CampoDeTexto, string | null>>,
+  formato: string | null,
+): Promise<{ escritos: CampoDeTexto[]; sem_lugar: CampoDeTexto[] }> {
+  const escritos: CampoDeTexto[] = [];
+  const semLugar: CampoDeTexto[] = [];
+  const id = limpaId(paginaId);
+  for (const c of CAMPOS_DE_TEXTO) {
+    if (!(c in campos) || campos[c] === undefined) continue;
+    const v = String(campos[c] ?? '').replace(/\r/g, '').trim();
+    // Relê a árvore a cada seção: apagar/inserir muda os vizinhos.
+    const blocos = await blocosDaPagina(id);
+    let ok = false;
+    if (c === 'voice') ok = await trocarVoice(id, blocos, v);
+    else if (c === 'info' || c === 'mat') ok = await trocarCaixa(blocos, RE[c], v);
+    else ok = await trocarSecao(id, blocos, c === 'refs' ? RE_REFS : RE[c], v);
+    if (!ok && v && c !== 'info' && c !== 'mat' && c !== 'voice') {
+      const titulo =
+        c === 'copy'
+          ? /reel/i.test(formato ?? '') ? 'Roteiro do Reel' : 'Copy para carrossel'
+          : c === 'ideia' ? 'Ideia do Post'
+          : c === 'porque' ? 'Por que acreditamos nesse post'
+          : c === 'refs' ? 'Referências para o post'
+          : c === 'legenda' ? 'Legenda'
+          : 'Briefing do Post';
+      ok = await criarSecao(id, blocos, titulo, v);
+    }
+    if (ok || !v) escritos.push(c);
+    else semLugar.push(c);
+  }
+  return { escritos, sem_lugar: semLugar };
+}

@@ -303,6 +303,45 @@ function diaDoMesAntes(dia: string, mesesAntes: number, n: number): string {
 }
 const hojeSp = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
+/**
+ * Decisão da Luiza (07/12/2026), valendo pra posts com postagem a partir de fev/2027:
+ * sem "Envio de Conteúdos Prévios" e "Aprovação | Geral"; "Briefing & Copy" vira "Copy";
+ * "O que precisamos de você" é Nada ou Material (com Material entram as 3 tarefas de material).
+ */
+export const INICIO_CADEIA_NOVA = '2027-02-01';
+const MATERIAIS = ['Solicitação Produção', 'Materiais para Produção', 'Aprovação | Materiais para Produção'];
+const CADEIA_ANTIGA = [
+  'Envio de Conteúdos Prévios',
+  'Briefing & Copy',
+  'Aprovação | Briefing & Copy',
+  ...MATERIAIS,
+  'Arte',
+  'Aprovação | Arte',
+  'Aprovação | Geral',
+  'Enviar Post Aprovação',
+  'Aprovação | Post',
+  'Programar',
+  'Conferir Postagem',
+];
+const cadeiaNova = (comMaterial: boolean) => [
+  'Copy',
+  'Aprovação | Copy',
+  ...(comMaterial ? MATERIAIS : []),
+  'Arte',
+  'Aprovação | Arte',
+  'Enviar Post Aprovação',
+  'Aprovação | Post',
+  'Programar',
+  'Conferir Postagem',
+];
+const RENOMEAR: Record<string, string> = { 'Briefing & Copy': 'Copy', 'Aprovação | Briefing & Copy': 'Aprovação | Copy' };
+const FORA_DA_CADEIA_NOVA = ['Envio de Conteúdos Prévios', 'Aprovação | Geral'];
+/** Material do cliente? "Nada." e "Informação" não; Material (ou vazio) sim. */
+export const precisaDeMaterial = (oQuePrecisamos: string | null | undefined) => {
+  const q = String(oQuePrecisamos ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  return !q || /materia/.test(q);
+};
+
 /** Prazo de cada tarefa pela régua (null = usa a mesma distância do post de origem). */
 export function prazoPelaRegua(titulo: string, D: string): string | null {
   const S = segundaDa(D);
@@ -312,6 +351,8 @@ export function prazoPelaRegua(titulo: string, D: string): string | null {
     'Envio de Conteúdos Prévios': diaDoMesAntes(D, 2, 20),
     'Briefing & Copy': bc,
     'Aprovação | Briefing & Copy': somarDias(bc, 1),
+    Copy: bc,
+    'Aprovação | Copy': somarDias(bc, 1),
     'Solicitação Produção': somarDias(bc, 2),
     'Materiais para Produção': somarDias(S, -22),
     'Aprovação | Materiais para Produção': somarDias(S, -21),
@@ -327,6 +368,9 @@ export function prazoPelaRegua(titulo: string, D: string): string | null {
 }
 
 const COPIAR = ['Projeto', 'Entregas', 'Serviço', 'Área', 'Empresa', 'Time', 'CRM', 'Pessoa', 'tipo original', 'Ordem'];
+// Tarefa de outro cliente usada só como forma (entrega, serviço, área): sem pessoa nem projeto.
+const COPIAR_DA_FORMA = ['Entregas', 'Serviço', 'Área', 'tipo original'];
+const tituloDaTarefa = (t: any) => (t?.properties?.['Tarefa']?.title ?? []).map((r: any) => r.plain_text).join('').trim();
 
 export async function criarCadeiaDeProducao(postId: string, propPost: string, gravar: (base: any, pg: any) => Promise<void>): Promise<number> {
   const sb = await supabaseAdmin();
@@ -336,18 +380,24 @@ export async function criarCadeiaDeProducao(postId: string, propPost: string, gr
   const ordemNum = (pg: any) => Number(pg.properties?.['Ordem']?.select?.name ?? 0);
   if ((atuais ?? []).some((r: any) => ordemNum(r.pagina) >= 10)) return 0; // já está em produção
 
+  const D = String(post.data_principal).slice(0, 10);
+  const nova = D >= INICIO_CADEIA_NOVA;
+  const comMaterial = precisaDeMaterial(post.pagina?.properties?.['O que precisamos de você ']?.select?.name);
+
   // Post de origem: o mais recente do mesmo projeto que já tem a cadeia.
   // Posts do projeto que já têm "Conferir Postagem" (cadeia completa), do mais recente pro mais antigo.
-  const { data: comCadeia } = await sb
-    .from('notion_espelho')
-    .select('rel_post,data_principal')
-    .eq('base', 'tarefas')
-    .eq('rel_projeto', post.rel_projeto)
-    .eq('titulo', 'Conferir Postagem')
-    .eq('arquivado', false)
-    .not('rel_post', 'is', null)
-    .order('data_principal', { ascending: false })
-    .limit(10);
+  const { data: comCadeia } = post.rel_projeto
+    ? await sb
+        .from('notion_espelho')
+        .select('rel_post,data_principal')
+        .eq('base', 'tarefas')
+        .eq('rel_projeto', post.rel_projeto)
+        .eq('titulo', 'Conferir Postagem')
+        .eq('arquivado', false)
+        .not('rel_post', 'is', null)
+        .order('data_principal', { ascending: false })
+        .limit(10)
+    : { data: [] as any[] };
   const candidatos = (comCadeia ?? []).map((r: any) => ({ id: r.rel_post, data_principal: r.data_principal })).filter((c: any) => c.id !== postId);
   let origem: { post: any; tarefas: any[] } | null = null;
   for (const c of candidatos ?? []) {
@@ -358,26 +408,57 @@ export async function criarCadeiaDeProducao(postId: string, propPost: string, gr
       break;
     }
   }
-  if (!origem) throw new Error('Não achei um post do mesmo projeto pra copiar a cadeia de tarefas.');
 
   // Só a versão original de cada etapa (sem as alterações e reaprovações).
-  const modelo = origem.tarefas.filter((t: any) => ['01', undefined, null].includes(t.properties?.['Ordem (1)']?.select?.name));
-  const D = String(post.data_principal).slice(0, 10);
-  const Do = String(origem.post.data_principal).slice(0, 10);
+  const doProjeto = origem ? origem.tarefas.filter((t: any) => ['01', undefined, null].includes(t.properties?.['Ordem (1)']?.select?.name)) : [];
+  const Do = origem ? String(origem.post.data_principal).slice(0, 10) : D;
+  type Item = { titulo: string; base: any | null; ehMae: boolean };
+  let itens: Item[];
+  if (origem && !nova) {
+    // Até jan/2027: copia a cadeia do post de origem como sempre.
+    itens = doProjeto.map((t: any) => ({ titulo: tituloDaTarefa(t), base: t, ehMae: t.properties?.['tipo original']?.select?.name === 'POST' }));
+  } else {
+    // Fev/2027 em diante (ou cliente sem cadeia anterior): lista fixa, prazos pela régua.
+    const lista = nova ? cadeiaNova(comMaterial) : CADEIA_ANTIGA;
+    const doOrigem = new Map<string, any>();
+    for (const t of doProjeto) {
+      const nome = tituloDaTarefa(t);
+      if (FORA_DA_CADEIA_NOVA.includes(nome) && nova) continue;
+      doOrigem.set(nova ? RENOMEAR[nome] ?? nome : nome, t);
+    }
+    const mae = doProjeto.find((t: any) => t.properties?.['tipo original']?.select?.name === 'POST');
+    itens = [...(mae ? [{ titulo: '', base: mae, ehMae: true }] : []), ...lista.map((titulo) => ({ titulo, base: doOrigem.get(titulo) ?? null, ehMae: false }))];
+    // Etapas que o post de origem não tem: pega a forma (entrega, serviço) da tarefa mais recente com esse nome.
+    const faltam = itens.filter((i) => !i.base && !i.ehMae).map((i) => i.titulo);
+    if (faltam.length) {
+      const nomes = [...new Set(faltam.flatMap((n) => [n, ...Object.keys(RENOMEAR).filter((k) => RENOMEAR[k] === n)]))];
+      const { data: formas } = await sb.from('notion_espelho').select('titulo,pagina').eq('base', 'tarefas').eq('arquivado', false).in('titulo', nomes).order('editado', { ascending: false }).limit(300);
+      for (const i of itens) {
+        if (i.base || i.ehMae) continue;
+        const f = (formas ?? []).find((r: any) => (r.titulo === i.titulo || RENOMEAR[r.titulo] === i.titulo) && ['01', undefined, null].includes(r.pagina?.properties?.['Ordem (1)']?.select?.name));
+        if (f) i.base = { ...f.pagina, __forma: true };
+      }
+    }
+  }
+
   const tituloPost = (post.pagina.properties && Object.values(post.pagina.properties).find((p: any) => p?.type === 'title')) as any;
   const nomePost = (tituloPost?.title ?? []).map((r: any) => r.plain_text).join('');
   const hoje = hojeSp();
   const novoId = new Map<string, string>();
-  const criadas: any[] = [];
-  for (const t of modelo) {
-    const ehMae = t.properties?.['tipo original']?.select?.name === 'POST';
-    const titulo = ehMae ? `Post ${nomePost}` : (t.properties?.['Tarefa']?.title ?? []).map((r: any) => r.plain_text).join('');
-    const dataOrigem = t.properties?.['Data Entrega']?.date?.start?.slice(0, 10) ?? null;
-    let prazo = ehMae ? D : prazoPelaRegua(titulo, D);
+  const criadas: { origem: any | null; pg: any }[] = [];
+  let ordemSeq = 11;
+  const fixa = !(origem && !nova); // lista fixa: Ordem refeita em sequência (11, 12…)
+  const relDoPost = (k: string) => post.pagina?.properties?.[k]?.relation ?? [];
+  for (const it of itens) {
+    const t = it.base;
+    const forma = !!t?.__forma;
+    const titulo = it.ehMae ? `Post ${nomePost}` : it.titulo;
+    const dataOrigem = !forma ? t?.properties?.['Data Entrega']?.date?.start?.slice(0, 10) ?? null : null;
+    let prazo = it.ehMae ? D : prazoPelaRegua(titulo, D);
     if (!prazo && dataOrigem) prazo = somarDias(D, Math.round((Date.parse(dataOrigem) - Date.parse(Do)) / 86_400_000));
     if (prazo && prazo < hoje) prazo = hoje; // régua já passou: vence hoje
     const id = randomUUID();
-    novoId.set(t.id, id);
+    if (t && !forma) novoId.set(t.id, id);
     const agora = agoraIso();
     const pg: any = {
       object: 'page',
@@ -386,26 +467,50 @@ export async function criarCadeiaDeProducao(postId: string, propPost: string, gr
       last_edited_time: agora,
       archived: false,
       in_trash: false,
-      icon: t.icon ?? null,
+      icon: t?.icon ?? null,
       cover: null,
       url: `https://www.notion.so/${id.replace(/-/g, '')}`,
-      parent: t.parent,
+      parent: t?.parent ?? (doProjeto[0]?.parent ?? null),
       properties: {},
     };
-    for (const k of COPIAR) if (t.properties?.[k]) pg.properties[k] = JSON.parse(JSON.stringify(t.properties[k]));
+    for (const k of forma ? COPIAR_DA_FORMA : COPIAR) if (t?.properties?.[k]) pg.properties[k] = JSON.parse(JSON.stringify(t.properties[k]));
+    // Projeto e Empresa vêm do próprio post quando a tarefa não veio do mesmo projeto.
+    if (!t || forma) {
+      for (const k of ['Projeto', 'Empresa']) {
+        const rel = relDoPost(k);
+        if (rel.length) pg.properties[k] = { id: k, type: 'relation', relation: rel.map((r: any) => ({ id: r.id })), has_more: false };
+      }
+      if (!pg.properties['tipo original']) pg.properties['tipo original'] = { id: 'tipo', type: 'select', select: { name: 'TAREFA' } };
+    }
     pg.properties['Tarefa'] = { id: 'title', type: 'title', title: textoRico([{ text: { content: titulo } }]) };
-    pg.properties[propPost] = { id: t.properties?.[propPost]?.id ?? 'post', type: 'relation', relation: [{ id: postId }], has_more: false };
-    pg.properties['Status'] = { id: t.properties?.['Status']?.id ?? 'status', type: 'status', status: { name: 'Iniciar' } };
-    if (!ehMae) pg.properties['Ordem (1)'] = { id: t.properties?.['Ordem (1)']?.id ?? 'o1', type: 'select', select: { name: '01' } };
-    pg.properties['Data Entrega'] = { id: t.properties?.['Data Entrega']?.id ?? 'de', type: 'date', date: prazo ? { start: prazo, end: null, time_zone: null } : null };
-    pg.properties['Data Inicial'] = { id: t.properties?.['Data Inicial']?.id ?? 'di', type: 'date', date: prazo ? { start: prazo, end: null, time_zone: null } : null };
-    criadas.push({ origem: t, pg });
+    pg.properties[propPost] = { id: t?.properties?.[propPost]?.id ?? 'post', type: 'relation', relation: [{ id: postId }], has_more: false };
+    pg.properties['Status'] = { id: t?.properties?.['Status']?.id ?? 'status', type: 'status', status: { name: 'Iniciar' } };
+    if (!it.ehMae) {
+      pg.properties['Ordem (1)'] = { id: t?.properties?.['Ordem (1)']?.id ?? 'o1', type: 'select', select: { name: '01' } };
+      if (fixa) pg.properties['Ordem'] = { id: t?.properties?.['Ordem']?.id ?? 'ordem', type: 'select', select: { name: String(ordemSeq++).padStart(2, '0') } };
+    }
+    pg.properties['Data Entrega'] = { id: t?.properties?.['Data Entrega']?.id ?? 'de', type: 'date', date: prazo ? { start: prazo, end: null, time_zone: null } : null };
+    pg.properties['Data Inicial'] = { id: t?.properties?.['Data Inicial']?.id ?? 'di', type: 'date', date: prazo ? { start: prazo, end: null, time_zone: null } : null };
+    criadas.push({ origem: forma ? null : t, pg });
   }
-  // Mãe: liga do mesmo jeito que no post de origem.
+  if (!criadas.some((c) => c.pg.parent)) {
+    // Sem nenhuma tarefa de modelo: usa o banco de tarefas de qualquer tarefa da cópia.
+    const { data: qq } = await sb.from('notion_espelho').select('pagina').eq('base', 'tarefas').eq('arquivado', false).limit(1).maybeSingle();
+    for (const c of criadas) c.pg.parent = qq?.pagina?.parent ?? null;
+  } else {
+    const par = criadas.find((c) => c.pg.parent)!.pg.parent;
+    for (const c of criadas) c.pg.parent = c.pg.parent ?? par;
+  }
+  // Mãe: liga do mesmo jeito que no post de origem; etapas novas penduram na tarefa "Post …".
+  const maeNova = criadas.find((c) => c.origem?.properties?.['tipo original']?.select?.name === 'POST')?.pg.id ?? null;
   for (const { origem: t, pg } of criadas) {
-    const mae = t.properties?.['Mãe']?.relation?.[0]?.id;
-    const nova = mae ? novoId.get(mae) : null;
-    pg.properties['Mãe'] = { id: t.properties?.['Mãe']?.id ?? 'mae', type: 'relation', relation: nova ? [{ id: nova }] : [], has_more: false };
+    if (pg.id === maeNova) {
+      pg.properties['Mãe'] = { id: 'mae', type: 'relation', relation: [], has_more: false };
+      continue;
+    }
+    const mae = t?.properties?.['Mãe']?.relation?.[0]?.id;
+    const ligaEm = (mae ? novoId.get(mae) : null) ?? (fixa ? maeNova : null);
+    pg.properties['Mãe'] = { id: t?.properties?.['Mãe']?.id ?? 'mae', type: 'relation', relation: ligaEm ? [{ id: ligaEm }] : [], has_more: false };
   }
   for (const { pg } of criadas) await gravar('tarefas', pg);
   return criadas.length;

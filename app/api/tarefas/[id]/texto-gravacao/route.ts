@@ -29,7 +29,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   try {
     const antigo = await trocarTextoDeGravacao(t.postId, novo);
-    const partes = [`✏️ O cliente editou o texto de gravação (${t.tarefaTitulo}).`, '', 'Texto novo:', novo];
+    const quem = ehAdmin ? 'A equipe' : 'O cliente';
+    const partes = [`✏️ ${quem} editou o texto de gravação (${t.tarefaTitulo}).`, '', 'Texto novo:', novo];
     if (antigo === null) partes.push('', '(Não achei o bloco do texto no post: atualizar à mão.)');
     else if (antigo) partes.push('', 'Texto antigo:', antigo);
     await comentarPost(t.postId, partes.join('\n').slice(0, 1900));

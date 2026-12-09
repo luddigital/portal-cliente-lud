@@ -4,9 +4,9 @@ import { fetchDoNotion } from './notionFetch';
 import { unstable_cache, revalidateTag } from 'next/cache';
 import { cookies } from 'next/headers';
 import { env } from './env';
-import { lerProjetosOcultosDoCliente } from './supabase';
+import { lerProjetosOcultosDoCliente, supabaseAdmin } from './supabase';
 import { consultarNoEspelho, conteudoMudouPorBloco, espelharDepoisDeGravar, filhosNoEspelho, gravarDireto, notionDesligado, paginaNoEspelho } from './espelho';
-import { anexarBlocos, apagarBloco, atualizarBloco, atualizarPaginaNaCopia, criarPaginaNaCopia, lerPagina as lerPaginaDaCopia } from './espelho-escrita';
+import { anexarBlocos, apagarBloco, atualizarBloco, atualizarPaginaNaCopia, criarPaginaNaCopia, INICIO_CADEIA_NOVA, lerPagina as lerPaginaDaCopia } from './espelho-escrita';
 import {
   ehPostDoPortal,
   ehTarefaDoPortal,
@@ -14,6 +14,7 @@ import {
   getTarefaDoPortal,
   listarTarefasDoPortal,
   listarPostsDoPortal,
+  paginasDosPostsDoPortal,
   listarProjetosDoPortal,
   atualizarPostDoPortal,
   atualizarTarefaDoPortal,
@@ -4220,6 +4221,32 @@ function montarPropsHerdadas(
 const ENTREGA_ALTERACAO = '2bcd04d23b4a8088bb31fb2d83e29fbf';
 const ENTREGA_APROVACAO_ALTERACAO = '2e9d04d23b4a80a68ea9d1602cf286f9';
 
+
+/**
+ * Nome da alteração que o pedido do cliente gera. Texto do post (copy) vira tarefa com
+ * "Copy" no nome: "Briefing & Copy" até jan/2027, "Copy" a partir de fev/2027.
+ * Pauta, Arte e Post ficam como estão.
+ */
+export function baseDaAlteracao(base: string, dataPostagem: string | null): string {
+  if (/copy/i.test(base)) return (dataPostagem ?? '').slice(0, 10) >= INICIO_CADEIA_NOVA ? 'Copy' : 'Briefing & Copy';
+  return base;
+}
+
+/** Dia da postagem de um post (cópia ou portal), pra decidir o nome das tarefas. */
+async function dataPostagemDoPost(postId: string): Promise<string | null> {
+  try {
+    const sb = await supabaseAdmin();
+    if (ehPostDoPortal(postId)) {
+      const { data } = await sb.from('conteudo_posts').select('data_postagem').eq('id', postId).maybeSingle();
+      return (data as any)?.data_postagem ?? null;
+    }
+    const { data } = await sb.from('notion_espelho').select('data_principal').eq('id', comTracos(postId)).maybeSingle();
+    return (data as any)?.data_principal ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function pedirAlteracao(tarefaId: string, comentario: string): Promise<void> {
   if (!comentario || comentario.trim().length < 3) {
     throw new Error('comentario obrigatório e com pelo menos 3 caracteres');
@@ -4231,7 +4258,7 @@ export async function pedirAlteracao(tarefaId: string, comentario: string): Prom
   const postId = postRel[0]?.id as string | undefined;
   const titleProp = Object.values(tarefa.properties).find((p: any) => p.type === 'title') as any;
   const tarefaTitulo = txt(titleProp?.title) || 'Tarefa';
-  const baseNome = tarefaTitulo.replace(/^(Alteração|Aprovação) \| /, '');
+  const baseNome = baseDaAlteracao(tarefaTitulo.replace(/^(Alteração|Aprovação) \| /, ''), postId ? await dataPostagemDoPost(postId) : null);
   const prazoIso = calcularPrazoAposAlteracao();
 
   // 1. Reprova a tarefa atual + Finalizada em agora
@@ -4294,10 +4321,11 @@ export async function pedirAlteracao(tarefaId: string, comentario: string): Prom
     }
   }
 
-  // 5. Comentário no post com o pedido
+  // 5. Comentário no post com o pedido, ligado à tarefa de alteração criada.
   await comentarPost(
     postId,
     `🔁 ${tarefaTitulo} — alteração solicitada pelo cliente.\n\n${comentario.trim()}`,
+    alteracaoId,
   );
 }
 
@@ -4360,8 +4388,9 @@ export async function solicitarAlteracaoDoPost(params: {
   const prazoIso = `${prazo}T17:00:00`;
   const criadas: { titulo: string; pessoa: string | null; id: string }[] = [];
 
+  const dataDoPost = await dataPostagemDoPost(postId);
   for (const tipo of tipos) {
-    const base = BASE_DA_ALTERACAO[tipo];
+    const base = baseDaAlteracao(BASE_DA_ALTERACAO[tipo], dataDoPost);
     const producao = maisRecente(base);
     const aprovacaoAnterior = maisRecente(`Aprovação | ${base}`);
     const modelo = producao ?? alteracaoPost ?? tarefas[0];
@@ -4451,6 +4480,8 @@ export async function solicitarAlteracaoDoPost(params: {
   await comentarPost(
     postId,
     `🔒 Nota interna · oi@lud.digital\n\n🛠 Alteração de ${nomes} pedida pra equipe · prazo ${d}/${m}.${nota && nota.trim() ? `\n\n${nota.trim()}` : ''}`,
+    // Liga ao "Alteração | …Copy" (ou a primeira criada), pro artefato achar o texto do pedido.
+    (criadas.find((c) => /^Alteração \|.*copy/i.test(c.titulo)) ?? criadas.find((c) => /^Alteração \|/.test(c.titulo)))?.id ?? null,
   ).catch(() => {});
 
   invalidarCachesAposMudanca();
@@ -4813,10 +4844,11 @@ export async function atualizarStatusPost(
   });
 }
 
-export async function comentarPost(postId: string, texto: string): Promise<void> {
-  if (ehPostDoPortal(postId)) return comentarPostDoPortal(postId, texto, null);
+/** `tarefaId`: a tarefa a que o comentário se refere (ex.: a "Alteração | X" criada pelo pedido). */
+export async function comentarPost(postId: string, texto: string, tarefaId: string | null = null): Promise<void> {
+  if (ehPostDoPortal(postId)) return comentarPostDoPortal(postId, texto, null, tarefaId);
   // Notion desligado: o comentário fica no portal (conteudo_comentarios), com o id do post.
-  if (await notionDesligado()) return comentarPostDoPortal(comTracos(postId), texto, null);
+  if (await notionDesligado()) return comentarPostDoPortal(comTracos(postId), texto, null, tarefaId ? comTracos(tarefaId) : null);
   // Notion limita cada rich_text item em 2000 chars — quebramos em pedaços.
   const LIMITE = 1900;
   const pedacos: string[] = [];
@@ -6269,9 +6301,9 @@ async function portalPedirAlteracao(tarefaId: string, comentario: string): Promi
   const t = await getTarefaDoPortal(tarefaId);
   if (!t) throw new Error('tarefa não encontrada');
   await atualizarTarefaDoPortal(tarefaId, { status: 'Reprovado', finalizadaEm: new Date().toISOString() });
-  const base = t.titulo.replace(/^(Alteração|Aprovação) \| /, '');
+  const base = baseDaAlteracao(t.titulo.replace(/^(Alteração|Aprovação) \| /, ''), await dataPostagemDoPost(t.postId));
   const prazo = proximoDiaUtil17h();
-  await criarTarefasDoPortal(t.postId, [
+  const criadas = await criarTarefasDoPortal(t.postId, [
     { titulo: `Alteração | ${base}`, ordem: t.ordem, ordemUm: '02', maeId: t.id, prazo },
     { titulo: `Aprovação | ${base}`, ordem: t.ordem, ordemUm: '03', maeId: t.id, prazo },
   ]);
@@ -6279,7 +6311,8 @@ async function portalPedirAlteracao(tarefaId: string, comentario: string): Promi
     t.postId,
     `🔁 ${t.titulo} — alteração solicitada pelo cliente.\n\n${comentario.trim()}`,
     null,
-    tarefaId,
+    // Liga o pedido à "Alteração | X" criada (se não deu pra saber, fica a aprovação reprovada).
+    (criadas as any)?.find?.((c: any) => /^Alteração \|/.test(c?.titulo ?? ''))?.id ?? tarefaId,
   );
 }
 
@@ -6356,32 +6389,36 @@ async function mesclarComPortal(
   const projetos = await listarProjetosDoPortal();
   if (projetos.length === 0) return posts;
   const desdePor = new Map(projetos.map((p) => [semTracos(p.projetoId), p.desde]));
+  const alvo = f.projetoIds
+    ? projetos.filter((p) => f.projetoIds!.some((id) => semTracos(id) === semTracos(p.projetoId)))
+    : projetos;
+  const doPortal =
+    alvo.length === 0
+      ? []
+      : await listarPostsDoPortal({ projetoIds: alvo.map((p) => p.projetoId), inicio: f.inicio, fim: f.fim });
+  // A página da cópia é o post (decisão 09/12/2026): a linha lud_ que tem página some,
+  // e a página fica na tela mesmo nos meses que já rodam no portal. Junta pelo id.
+  const paginaDe = await paginasDosPostsDoPortal(doPortal);
+  const paginasDoPortal = new Set([...paginaDe.values()].map(semTracos));
   // Depois que o projeto passou pro portal, o post do Notion só fica se já andou lá
-  // (produção ou postado): a equipe às vezes segue a produção no Notion, e aí o
-  // Notion é que está certo. Nesse caso a cópia do portal (mesma data e título) sai.
+  // (produção ou postado) ou se é a página de uma linha do portal.
   const andouNoNotion = (p: PostCalendario) =>
     p.status === 'Postado' || (!!p.statusGeral && !/pauta|ideia|novo post/i.test(p.statusGeral));
   const filtrados = posts.filter((p) => {
     const desde = desdePor.get(semTracos(p.projetoId));
-    return !desde || !p.data || p.data.slice(0, 10) < desde || andouNoNotion(p);
-  });
-  const normal = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const gemeo = new Set(filtrados.map((p) => `${semTracos(p.projetoId)}|${(p.data ?? '').slice(0, 10)}|${normal(p.titulo)}`));
-  const alvo = f.projetoIds
-    ? projetos.filter((p) => f.projetoIds!.some((id) => semTracos(id) === semTracos(p.projetoId)))
-    : projetos;
-  if (alvo.length === 0) return filtrados;
-  const doPortal = await listarPostsDoPortal({
-    projetoIds: alvo.map((p) => p.projetoId),
-    inicio: f.inicio,
-    fim: f.fim,
+    return !desde || !p.data || p.data.slice(0, 10) < desde || andouNoNotion(p) || paginasDoPortal.has(semTracos(p.id));
   });
   if (doPortal.length === 0) return filtrados;
-  const tarefas = await listarTarefasDoPortal(doPortal.map((p) => p.id));
+  // Linhas sem página: continua o jeito antigo (some se houver gêmeo de mesma data e título).
+  const normal = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const gemeo = new Set(filtrados.map((p) => `${semTracos(p.projetoId)}|${(p.data ?? '').slice(0, 10)}|${normal(p.titulo)}`));
+  const semPagina = doPortal.filter(
+    (p) => !paginaDe.has(p.id) && !gemeo.has(`${semTracos(p.projetoId)}|${(p.dataPostagem ?? '').slice(0, 10)}|${normal(p.titulo ?? '')}`),
+  );
+  if (semPagina.length === 0) return filtrados.sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''));
+  const tarefas = await listarTarefasDoPortal(semPagina.map((p) => p.id));
   const nomes = await nomesDosProjetos();
-  const extras = doPortal
-    .filter((p) => !gemeo.has(`${semTracos(p.projetoId)}|${(p.dataPostagem ?? '').slice(0, 10)}|${normal(p.titulo ?? '')}`))
-    .map((p) =>
+  const extras = semPagina.map((p) =>
     portalPostCalendario(
       p,
       tarefas.filter((t) => t.postId === p.id),
@@ -7090,23 +7127,25 @@ export async function cardDaEsteiraPorTarefa(tarefaId: string): Promise<CardEste
  * Devolve o texto antigo (pro comentário da equipe) ou null se não achou a callout.
  */
 export async function trocarTextoDeGravacao(postId: string, novo: string): Promise<string | null> {
-  const ehCalloutDoTexto = (b: any) =>
-    (b.type === 'callout' || b.type === 'quote') && /texto (para|pra) grava|voice ?over/i.test(rtTexto(b));
-  async function achar(parentId: string, nivel = 0): Promise<any | null> {
+  // A callout "Texto para gravação…" vence; a "→ Gravação de Voice Over…" (pedido de material)
+  // só vale quando não existe a do texto.
+  const ehDoTexto = (b: any) => (b.type === 'callout' || b.type === 'quote') && /^\s*texto (para|pra) grava/i.test(rtTexto(b));
+  const ehDoVoice = (b: any) => (b.type === 'callout' || b.type === 'quote') && /texto (para|pra) grava|voice ?over/i.test(rtTexto(b));
+  async function achar(parentId: string, teste: (b: any) => boolean, nivel = 0): Promise<any | null> {
     if (nivel > 4) return null;
     const r = await notion.blocks.children.list({ block_id: parentId, page_size: 100 });
     const blocos = r.results as any[];
-    const alvo = blocos.find(ehCalloutDoTexto);
+    const alvo = blocos.find(teste);
     if (alvo) return alvo;
     for (const b of blocos) {
       if (b.has_children && b.type !== 'child_page' && b.type !== 'child_database') {
-        const x = await achar(b.id, nivel + 1);
+        const x = await achar(b.id, teste, nivel + 1);
         if (x) return x;
       }
     }
     return null;
   }
-  const callout = await achar(postId);
+  const callout = (await achar(postId, ehDoTexto)) ?? (await achar(postId, ehDoVoice));
   if (!callout) return null;
   const filhos = callout.has_children
     ? ((await notion.blocks.children.list({ block_id: callout.id, page_size: 100 })).results as any[])

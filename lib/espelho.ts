@@ -463,8 +463,40 @@ export async function gravarDireto(base: Base, pg: any): Promise<void> {
       await criarCadeiaDeProducao(comTraco(pid), env.notion.taskProps.post, (b: any, p: any) => gravarPaginas(b, [p], true, true));
     }
   }
+  // Pauta aprovada pelo cliente (posts de fev/2027 em diante): conclui o "Botão Produzir Post"
+  // sozinho e a produção nasce (decisão de 07/12/2026). Sem botão, cria a cadeia direto.
+  if (
+    base === 'tarefas' &&
+    textoDe(pg.properties?.['Tarefa']?.title).trim() === 'Aprovação | Pauta' &&
+    pg.properties?.[env.notion.taskProps.status]?.status?.name === 'Concluído'
+  ) {
+    const pid = pg.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id;
+    if (pid) await produzirAoAprovarPauta(comTraco(pid)).catch((e) => console.warn('[produção automática]', pid, e?.message));
+  }
   const postId = base === 'posts' ? pg.id : base === 'tarefas' ? pg.properties?.[env.notion.taskProps.post]?.relation?.[0]?.id : null;
   if (postId) await recalcularPost(postId, true);
+}
+
+async function produzirAoAprovarPauta(postId: string): Promise<void> {
+  const { INICIO_CADEIA_NOVA, criarCadeiaDeProducao } = await import('./espelho-escrita');
+  const sb = await supabaseAdmin();
+  const { data: post } = await sb.from('notion_espelho').select('data_principal').eq('id', postId).maybeSingle();
+  if (!post?.data_principal || String(post.data_principal).slice(0, 10) < INICIO_CADEIA_NOVA) return;
+  const { data: ts } = await sb.from('notion_espelho').select('pagina').eq('base', 'tarefas').eq('rel_post', postId).eq('arquivado', false);
+  const tarefas = (ts ?? []).map((r: any) => r.pagina);
+  const status = (t: any) => t.properties?.[env.notion.taskProps.status]?.status?.name ?? '';
+  const botao = tarefas.find((t: any) => textoDe(t.properties?.['Tarefa']?.title).trim() === 'Botão Produzir Post' && !['Concluído', 'Cancelado', 'Excluída'].includes(status(t)));
+  if (botao) {
+    const agora = new Date().toISOString();
+    const novo = JSON.parse(JSON.stringify(botao));
+    novo.properties[env.notion.taskProps.status] = { ...(novo.properties[env.notion.taskProps.status] ?? { type: 'status' }), status: { name: 'Concluído' } };
+    const fin = env.notion.taskProps.finalizada;
+    if (fin) novo.properties[fin] = { ...(novo.properties[fin] ?? { type: 'date' }), date: { start: agora, end: null, time_zone: null } };
+    novo.last_edited_time = agora;
+    await gravarDireto('tarefas', novo); // o gatilho do botão cria a cadeia
+    return;
+  }
+  await criarCadeiaDeProducao(postId, env.notion.taskProps.post, (b: any, p: any) => gravarPaginas(b, [p], true, true));
 }
 
 /** Espelho pronto pra responder: ligado, carga completa e sincronizado há menos de 10 min. */
