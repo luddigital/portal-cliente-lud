@@ -31,6 +31,8 @@ const GRUPOS: Grupo[] = [
     icon: 'esteira',
     itens: [
       { label: 'Postagens', href: '/admin/postagens', icon: 'calendario' },
+      { label: 'Mesa do Claude', href: '/admin/mesa-claude', icon: 'claude' },
+      { label: 'Esteira Calendário', href: '/admin/esteira-calendario', icon: 'calendario' },
       { label: 'Esteira Copy', href: '/admin/esteira-copy', icon: 'esteira' },
       { label: 'Esteira Arte', href: '/admin/esteira-arte', icon: 'arte' },
       { label: 'Aprovações', href: '/admin/aprovacoes', icon: 'aprovacao' },
@@ -88,6 +90,7 @@ const GRUPOS: Grupo[] = [
 const TODOS_ITENS: Item[] = [...HOME, ...GRUPOS.flatMap((g) => g.itens)];
 
 const ICONES = {
+  claude: 'M12 3v5 M12 16v5 M3 12h5 M16 12h5 M6 6l3 3 M15 15l3 3 M6 18l3-3 M15 9l3-3',
   home: 'M3 10.5 12 3l9 7.5 M5 9.5V21h14V9.5',
   projetos: 'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10',
   clientes:
