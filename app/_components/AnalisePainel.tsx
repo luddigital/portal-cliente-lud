@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { IgAnalytics, IgMediaItem } from '@/lib/instagram';
 import type { AnaliseIA } from '@/lib/insights';
@@ -1239,7 +1241,7 @@ export function AnalisePainel({
   /** Tela da equipe (/admin/analise): mostra o atalho pra definir metas no projeto. */
   admin?: boolean;
 }) {
-  const [aba, setAba] = useState<Aba>('geral');
+  const [aba, setAba] = useEstadoNaUrl<Aba>('painel', 'geral', ['geral', 'conteudo', 'publico', 'insights']);
 
   // Pré-carrega os insights de IA assim que a página abre (em segundo plano),
   // pra quando a pessoa clicar na aba eles já estarem prontos.

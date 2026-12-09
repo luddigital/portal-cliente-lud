@@ -5,6 +5,7 @@ import './globals.css';
 import NextTopLoader from 'nextjs-toploader';
 import { ServiceWorkerRegistration } from './_components/ServiceWorkerRegistration';
 import { AdminViewingBanner } from './_components/AdminViewingBanner';
+import { LembrarPagina } from './_components/LembrarPagina';
 
 export const metadata: Metadata = {
   title: 'Lud. — Portal do Cliente',
@@ -42,6 +43,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <NextTopLoader color="#111113" height={2} showSpinner={false} shadow={false} />
         <Suspense fallback={null}>
           <AdminViewingBanner />
+        </Suspense>
+        <Suspense fallback={null}>
+          <LembrarPagina />
         </Suspense>
         {children}
         <DesfazerConcluir />

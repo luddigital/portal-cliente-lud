@@ -8,6 +8,7 @@ import {
 import { findProjetosByEmail, getColaboradorByEmail } from '@/lib/notion';
 import { escolherProjetoPadrao } from '@/lib/projetoServico';
 import { env } from '@/lib/env';
+import { destinoSeguro } from '@/lib/destino-seguro';
 
 export const runtime = 'nodejs';
 
@@ -44,11 +45,14 @@ export async function GET(req: Request) {
   //   2) Cliente com 1 projeto → /
   //   3) Admin sem projeto → /admin
   //   4) Colaborador sem projeto e não admin → /equipe/arte
+  // Voltou de uma sessão que caiu? Leva de volta pra página onde estava.
+  const voltarPara = destinoSeguro(url.searchParams.get('next'));
   if (projetos.length > 1) {
     const escolhido = escolherProjetoPadrao(projetos);
     if (escolhido) setProjetoAtivo(escolhido.id);
-    return NextResponse.redirect(new URL('/', url));
+    return NextResponse.redirect(new URL(voltarPara ?? '/', url));
   }
+  if (voltarPara) return NextResponse.redirect(new URL(voltarPara, url));
   const destino =
     projetos.length === 1
       ? '/'

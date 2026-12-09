@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Calendario, EtapaCalendario } from '@/lib/esteiraCalendario';
@@ -41,7 +43,9 @@ function pedidoProClaude(c: Calendario): string {
 export function EsteiraCalendarioView({ calendarios: iniciais }: { calendarios: Calendario[] }) {
   const router = useRouter();
   const [cals, setCals] = useState(iniciais);
-  const [cliente, setCliente] = useState<string | null>(null);
+  const [clienteUrl, setClienteUrl] = useEstadoNaUrl<string>('cliente', '');
+  const cliente = clienteUrl || null;
+  const setCliente = (v: string | null) => setClienteUrl(v ?? '');
 
   useEffect(() => setCals(iniciais), [iniciais]);
 

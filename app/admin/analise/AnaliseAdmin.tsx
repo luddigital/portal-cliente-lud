@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useEffect, useState } from 'react';
 import type { IgAccount, IgAnalytics } from '@/lib/instagram';
 import { AnalisePainel } from '@/app/_components/AnalisePainel';
@@ -29,7 +31,9 @@ export function AnaliseAdmin({
     igIdInicial && accounts.some((a) => a.igUserId === igIdInicial)
       ? igIdInicial
       : accounts[0]?.igUserId ?? '';
-  const [igId, setIgId] = useState(igIdValido);
+  // Conta escolhida fica na URL (?igId=…): recarregar mantém a mesma conta.
+  const [igIdUrl, setIgId] = useEstadoNaUrl<string>('igId', '');
+  const igId = igIdUrl && accounts.some((a) => a.igUserId === igIdUrl) ? igIdUrl : igIdValido;
   const [since, setSince] = useState(diasAtrasISO(30));
   const [until, setUntil] = useState(hojeISO());
   const [data, setData] = useState<IgAnalytics | null>(null);

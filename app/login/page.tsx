@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { CHAVE_ULTIMA_PAGINA } from '@/lib/estado-na-url';
+import { destinoSeguro } from '@/lib/destino-seguro';
 
 const EMAIL_STORAGE_KEY = 'lud:email';
 
-export default function LoginPage({ searchParams }: { searchParams: { err?: string } }) {
+export default function LoginPage({ searchParams }: { searchParams: { err?: string; next?: string } }) {
   const [email, setEmail] = useState('');
   const [emailLembrado, setEmailLembrado] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -35,10 +37,19 @@ export default function LoginPage({ searchParams }: { searchParams: { err?: stri
     setLoading(true);
     setError(null);
     try {
+      // Depois de entrar, volta pra página onde a pessoa estava (?next= ou a última aberta).
+      let next = destinoSeguro(searchParams.next);
+      if (!next) {
+        try {
+          next = destinoSeguro(window.localStorage.getItem(CHAVE_ULTIMA_PAGINA));
+        } catch {
+          /* ok */
+        }
+      }
       const res = await fetch('/api/auth/send-link', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: paraEmail }),
+        body: JSON.stringify({ email: paraEmail, next }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? 'Erro ao enviar link');
