@@ -33,8 +33,13 @@ export async function GET(
     // Equipe: prévia guardada (o botão Atualizar recarrega todas). Quem acabou de mexer vê a versão nova.
     const v = Number(cookies().get('lud_post_mudou')?.value ?? 0);
     const aquecer = new URL(_req.url).searchParams.get('aquecer') === '1';
-    const dados = Date.now() - v < 120_000 && !aquecer ? await montarPrevia(params.id, true) : await previaGuardada(params.id);
+    const fresca = Date.now() - v < 120_000 && !aquecer;
+    const dados: any = fresca ? await montarPrevia(params.id, true) : await previaGuardada(params.id);
     if (!dados) return NextResponse.json({ error: 'post não encontrado' }, { status: 404 });
+    if (!fresca && !aquecer) {
+      const arte = await arteFresca(params.id).catch(() => null);
+      if (arte) dados.arquivos = arte;
+    }
     return NextResponse.json(dados);
   }
   const post0 = await getPostComDetalhes(params.id);
@@ -44,6 +49,41 @@ export async function GET(
     return NextResponse.json({ error: 'sem permissão' }, { status: 403 });
   }
   return NextResponse.json(await montarPrevia(params.id, false));
+}
+
+// Resolve arquivos (igual ao fluxo da página do post).
+type Arquivo = {
+  id: string;
+  name: string;
+  mimeType: string;
+  webViewLink: string;
+  criadoEm?: string | null;
+};
+async function arquivosDoLinkF (link: { name: string; url: string }): Promise<Arquivo[]> {
+  const folderId = extractDriveFolderId(link.url);
+  if (folderId) {
+    try {
+      const files = await listFolderFiles(folderId);
+      return files
+        .filter((f) => !f.isFolder)
+        .map((f) => ({ id: f.id, name: f.name, mimeType: f.mimeType ?? '', webViewLink: f.webViewLink, criadoEm: f.criadoEm ?? null }));
+    } catch {
+      return []; // pula pasta com erro
+    }
+  }
+  const fileId = extractDriveFileId(link.url);
+  return fileId ? [{ id: fileId, name: link.name, mimeType: '', webViewLink: link.url }] : [];
+}
+const arquivosDoLink = arquivosDoLinkF;
+
+/**
+ * Arte sempre lida na hora (o resto da prévia fica guardado até 5 min): quando o designer troca
+ * a capa ou um card no Drive, o popup já mostra o arquivo novo.
+ */
+async function arteFresca(id: string): Promise<Arquivo[] | null> {
+  const post = await getPostComDetalhes(id).catch(() => null);
+  if (!post) return null;
+  return (await Promise.all(post.driveLinks.map(arquivosDoLink))).flat();
 }
 
 /** Prévia da equipe guardada por post: abre na hora; depois de 5 min se renova sozinha por trás. */
@@ -89,29 +129,6 @@ async function montarPrevia(postId: string, ehAdmin: boolean) {
   const post = await getPostComDetalhes(params.id);
   if (!post) return null;
 
-  // Resolve arquivos (igual ao fluxo da página do post), todas as pastas ao mesmo tempo.
-  type Arquivo = {
-    id: string;
-    name: string;
-    mimeType: string;
-    webViewLink: string;
-    criadoEm?: string | null;
-  };
-  const arquivosDoLink = async (link: { name: string; url: string }): Promise<Arquivo[]> => {
-    const folderId = extractDriveFolderId(link.url);
-    if (folderId) {
-      try {
-        const files = await listFolderFiles(folderId);
-        return files
-          .filter((f) => !f.isFolder)
-          .map((f) => ({ id: f.id, name: f.name, mimeType: f.mimeType ?? '', webViewLink: f.webViewLink, criadoEm: f.criadoEm ?? null }));
-      } catch {
-        return []; // pula pasta com erro
-      }
-    }
-    const fileId = extractDriveFileId(link.url);
-    return fileId ? [{ id: fileId, name: link.name, mimeType: '', webViewLink: link.url }] : [];
-  };
 
   const historicoVazio = { visualizacoes: [], envios: [] };
   // Nome do projeto e horário saem junto (antes eram buscados só no fim, depois de tudo).

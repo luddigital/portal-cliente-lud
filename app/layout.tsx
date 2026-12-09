@@ -31,8 +31,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" suppressHydrationWarning>
       <head>
+        {/* Tema que a pessoa escolheu (claro/escuro), aplicado antes de desenhar a página (sem piscar). */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(/(?:^|; )lud_tema=escuro/.test(document.cookie))document.documentElement.dataset.tema='escuro'}catch(e){}" }} />
         <link
           href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap"
           rel="stylesheet"

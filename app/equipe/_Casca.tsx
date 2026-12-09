@@ -1,3 +1,4 @@
+import { AlternarTema } from '@/app/_ui/Tema';
 import Link from 'next/link';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
@@ -94,6 +95,7 @@ export async function CascaEquipe({ aba, contas, como, children }: { aba: AbaEqu
               Voltar ao admin
             </Link>
           )}
+          <AlternarTema />
           <form action="/api/auth/logout" method="post">
             <button className="hover:text-[#111113]">Sair</button>
           </form>

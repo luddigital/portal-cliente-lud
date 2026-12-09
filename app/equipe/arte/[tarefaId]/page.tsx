@@ -9,6 +9,8 @@ import { fetchDoNotion } from '@/lib/notionFetch';
 import { ComentariosArte } from './ComentariosArte';
 import { listFolderFiles } from '@/lib/drive';
 import { ehPostDoPortal, getPostDoPortal } from '@/lib/conteudo-portal';
+import { diffPalavras, mudou as textoMudou, type Trecho } from '@/lib/diffPalavras';
+import { supabaseAdmin } from '@/lib/supabase';
 import { lerBriefing } from '@/lib/briefing-cliente';
 import { nomeCurtoDoProjeto } from '@/lib/rotas';
 import { hojeEmSaoPaulo } from '@/lib/lembrete-aprovacao';
@@ -74,7 +76,7 @@ const Rotulo = ({ children, cor }: { children: React.ReactNode; cor?: string }) 
   </span>
 );
 
-export default async function TarefaArtePage({ params }: { params: { tarefaId: string } }) {
+export default async function TarefaArtePage({ params, searchParams }: { params: { tarefaId: string }; searchParams: { mudou?: string } }) {
   const session = await getSession();
   if (!session) redirect('/login');
   if (!ehDaEquipe(session)) redirect('/');
@@ -83,10 +85,16 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
   if (!data) notFound();
   const t = data.tarefa;
   const idPortal = ehPostDoPortal(t.postId) ? t.postId : `lud_${t.postId.replace(/-/g, '')}`;
-  const [post, doPortal, briefingCliente] = await Promise.all([
+  const [post, doPortal, briefingCliente, versaoAnterior] = await Promise.all([
     getPostComDetalhes(t.postId),
     getPostDoPortal(idPortal).catch(() => null),
     t.projetoId ? lerBriefing(t.projetoId).catch(() => null) : Promise.resolve(null),
+    // Versão anterior da copy (guardada a cada troca), pra destacar só o que mudou.
+    (async () => {
+      const sb = await supabaseAdmin();
+      const { data } = await sb.from('conteudo_posts_versoes').select('roteiro,legenda,criado_em').eq('post_id', idPortal).order('criado_em', { ascending: false }).limit(1);
+      return (data?.[0] as { roteiro: string | null; legenda: string | null; criado_em: string } | undefined) ?? null;
+    })().catch(() => null),
   ]);
   if (!post) notFound();
 
@@ -145,6 +153,19 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
   const formato = t.formatoNome ?? doPortal?.formato ?? '';
   const reel = /reel|v[ií]deo/i.test(formato);
   const cards = roteiro ? cardsDe(roteiro) : [];
+  // Destacar o que mudou: compara cada card com o mesmo card da versão anterior da copy.
+  const cardsAntes = versaoAnterior?.roteiro ? cardsDe(versaoAnterior.roteiro) : [];
+  const temVersao = cardsAntes.length > 0 && textoMudou(versaoAnterior?.roteiro ?? '', roteiro);
+  const destacar = temVersao && (searchParams.mudou === '1' || (searchParams.mudou !== '0' && ehAlt));
+  const trechos = (i: number, k: number, x: string): Trecho[] | null => {
+    if (!destacar) return null;
+    const antes = cardsAntes[i]?.texto.join('\n') ?? '';
+    if (!textoMudou(antes, cards[i].texto.join('\n'))) return null;
+    const linhaAntes = cardsAntes[i]?.texto[k] ?? antes;
+    return textoMudou(linhaAntes, x) ? diffPalavras(antes, x) : null;
+  };
+  const cardMudou = (i: number) => destacar && textoMudou((cardsAntes[i]?.texto ?? []).join('\n'), cards[i].texto.join('\n'));
+  const legendaAntes = versaoAnterior?.legenda ?? '';
   const resumo = resumoDoBriefing(briefing);
   const handle = nomeCurtoDoProjeto(t.projetoNome);
   const hoje = hojeEmSaoPaulo();
@@ -285,17 +306,46 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
             )}
 
             <section className="flex flex-col gap-3.5 rounded-[18px] border border-[#E9E9EB] bg-white px-5 py-[18px]">
-              <h2 className="text-[16px] font-extrabold">{reel ? 'Roteiro' : 'Copy dos cards'}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[16px] font-extrabold">{reel ? 'Roteiro' : 'Copy dos cards'}</h2>
+                {temVersao && (
+                  <a
+                    href={`?mudou=${destacar ? '0' : '1'}`}
+                    className={`ml-auto rounded-full px-3 py-1 text-[12px] font-bold ${destacar ? 'bg-[#FFF1B8] text-[#5C4A00]' : 'border border-[#D6D6D9] bg-white text-[#46464B] hover:bg-[#F4F4F5]'}`}
+                  >
+                    {destacar ? '✓ Destacando o que mudou' : 'Destacar o que mudou'}
+                  </a>
+                )}
+              </div>
               {cards.length ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {cards.map((c, i) => (
-                    <article key={i} className="flex flex-col gap-2 rounded-[14px] border border-[#EDEDEF] bg-[#FCFCFC] px-4 py-3.5">
-                      <Rotulo>{c.rotulo.toUpperCase()}</Rotulo>
-                      {c.texto.map((x, k) => (
-                        <p key={k} className={i === 0 && !reel ? 'text-[17px] font-bold leading-[1.35]' : 'text-[13.5px] leading-[1.55]'}>
-                          {x}
-                        </p>
-                      ))}
+                    <article
+                      key={i}
+                      className={`flex flex-col gap-2 rounded-[14px] border px-4 py-3.5 ${cardMudou(i) ? 'border-[#E8C547] bg-[#FFFBEA]' : 'border-[#EDEDEF] bg-[#FCFCFC]'} ${destacar && !cardMudou(i) ? 'opacity-50' : ''}`}
+                    >
+                      <Rotulo>
+                        {c.rotulo.toUpperCase()}
+                        {cardMudou(i) && <span className="ml-2 rounded-full bg-[#FFF1B8] px-2 py-px text-[10px] text-[#5C4A00]">MUDOU</span>}
+                      </Rotulo>
+                      {c.texto.map((x, k) => {
+                        const tr = trechos(i, k, x);
+                        return (
+                          <p key={k} className={i === 0 && !reel ? 'text-[17px] font-bold leading-[1.35]' : 'text-[13.5px] leading-[1.55]'}>
+                            {tr
+                              ? tr.map((p, z) =>
+                                  p.novo ? (
+                                    <mark key={z} className="rounded-[3px] bg-[#FFE27A] px-[1px] text-inherit">
+                                      {p.t}
+                                    </mark>
+                                  ) : (
+                                    <span key={z}>{p.t}</span>
+                                  ),
+                                )
+                              : x}
+                          </p>
+                        );
+                      })}
                       {c.imagem.map((x, k) => (
                         <p key={k} className="flex items-baseline gap-2 text-[12.5px] leading-[1.45] text-[#636369]">
                           <span className="shrink-0 rounded-full bg-[#EEE8FA] px-[7px] py-px text-[10px] font-extrabold tracking-[0.05em] text-[#6A4FC0]">IMAGEM</span>
@@ -310,8 +360,22 @@ export default async function TarefaArtePage({ params }: { params: { tarefaId: s
               )}
               {legenda && (
                 <details className="border-t border-[#F2F2F4] pt-3">
-                  <summary className="cursor-pointer text-[12.5px] font-semibold text-[#46464B] underline underline-offset-[3px]">Legenda (só pra contexto)</summary>
-                  <p className="mt-2 whitespace-pre-wrap text-[13.5px] leading-[1.6] text-[#26262B]">{legenda}</p>
+                  <summary className="cursor-pointer text-[12.5px] font-semibold text-[#46464B] underline underline-offset-[3px]">
+                    Legenda (só pra contexto){destacar && legendaAntes && textoMudou(legendaAntes, legenda) ? ' · mudou' : ''}
+                  </summary>
+                  <p className="mt-2 whitespace-pre-wrap text-[13.5px] leading-[1.6] text-[#26262B]">
+                    {destacar && legendaAntes && textoMudou(legendaAntes, legenda)
+                      ? diffPalavras(legendaAntes, legenda).map((p, z) =>
+                          p.novo ? (
+                            <mark key={z} className="rounded-[3px] bg-[#FFE27A] px-[1px] text-inherit">
+                              {p.t}
+                            </mark>
+                          ) : (
+                            <span key={z}>{p.t}</span>
+                          ),
+                        )
+                      : legenda}
+                  </p>
                 </details>
               )}
             </section>
