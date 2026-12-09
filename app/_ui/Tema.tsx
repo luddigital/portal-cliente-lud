@@ -48,7 +48,7 @@ export function AlternarTema({ variante = 'texto' }: { variante?: 'texto' | 'ico
       </button>
     );
   return (
-    <button type="button" onClick={trocar} className="hover:text-[#111113]">
+    <button type="button" onClick={trocar} className="self-start text-left hover:text-[#111113]">
       {rotulo}
     </button>
   );
