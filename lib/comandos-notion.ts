@@ -14,7 +14,8 @@
  *    seções da página do post (campo ausente não mexe; texto vazio apaga a seção).
  */
 import { supabaseSemCache as supabaseAdmin } from './supabase';
-import { idsDasBases, notionDesligado, recalcularPost } from './espelho';
+import { gravarDireto, idsDasBases, notionDesligado, recalcularPost } from './espelho';
+import { env } from './env';
 import { comentarPost, invalidarDadosDoDia, notionCliente, solicitarAlteracaoDoPost } from './notion';
 import { aplicarTextoNaPagina, CAMPOS_DE_TEXTO } from './producao-notion';
 
@@ -98,6 +99,13 @@ export function traduzirPropriedades(modelo: Record<string, any>, props: Record<
   return out;
 }
 
+// Formato do post é relação: id da página do Formato → nome.
+const NOME_DO_FORMATO: Record<string, string> = {
+  '182d04d23b4a80f2955bfde5c08dffae': 'Reels',
+  '182d04d23b4a805ab410ecd5b89e24ae': 'Carrossel',
+  '182d04d23b4a8040af07dae6684ffe1d': 'Simples',
+};
+
 // Nomes que o artefato pode escrever de outro jeito → nome real na base.
 const APELIDOS: Record<string, string> = { Editoria: 'Editorias', Titulo: 'Título', 'O que precisamos de você': 'O que precisamos de você ' };
 
@@ -162,10 +170,7 @@ export async function processarComandos(limite = 60): Promise<{ feitos: number; 
         if (!Object.keys(campos).length) throw new Error('texto sem nenhum campo conhecido (' + CAMPOS_DE_TEXTO.join(', ') + ')');
         // Formato é relação: o id diz se é Reels (pra escolher "Roteiro do Reel" se precisar criar a seção).
         const idFormato = String(pg.pagina?.properties?.['Formato']?.relation?.[0]?.id ?? '').replace(/-/g, '');
-        const formato =
-          (typeof p.formato === 'string' && p.formato) ||
-          ({ '182d04d23b4a80f2955bfde5c08dffae': 'Reels', '182d04d23b4a805ab410ecd5b89e24ae': 'Carrossel', '182d04d23b4a8040af07dae6684ffe1d': 'Simples' } as Record<string, string>)[idFormato] ||
-          null;
+        const formato = (typeof p.formato === 'string' && p.formato) || NOME_DO_FORMATO[idFormato] || null;
         const r = await aplicarTextoNaPagina(c.pagina_id, campos, formato);
         await recalcularPost(c.pagina_id, true).catch(() => null);
         mudouAlgo = true;
@@ -186,7 +191,21 @@ export async function processarComandos(limite = 60): Promise<{ feitos: number; 
         modelos[base] = modelos[base] ?? (await modeloDaBase(base));
         const props = traduzirPropriedades(modelos[base], normalizarNomes(modelos[base], c.propriedades ?? {}));
         // O Notion escolhe o próprio id; a cópia usa o que o artefato já guardou.
-        await notionCliente.pages.create({ parent: { database_id: idsDasBases()[base] }, properties: props, ...(desligado ? { __id: c.pagina_id } : {}) } as any);
+        const criada: any = await notionCliente.pages.create({ parent: { database_id: idsDasBases()[base] }, properties: props, ...(desligado ? { __id: c.pagina_id } : {}) } as any);
+        if (base === 'posts' && desligado) {
+          // Post novo do artefato: página com o modelo do Formato e as tarefas de pauta pela régua.
+          const postId = criada?.id ?? c.pagina_id;
+          const { modeloDaPaginaDoPost, criarTarefasDaPauta } = await import('./espelho-escrita');
+          const { data: jaTem } = await sb.from('notion_blocos').select('pai_id').eq('pai_id', postId).limit(1);
+          if (!jaTem?.length) {
+            const idFormato = String(props['Formato']?.relation?.[0]?.id ?? '').replace(/-/g, '');
+            const formato = NOME_DO_FORMATO[idFormato] ?? (typeof c.propriedades?.formato === 'string' ? c.propriedades.formato : null);
+            await notionCliente.blocks.children.append({ block_id: postId, children: modeloDaPaginaDoPost(formato) } as any);
+          }
+          await criarTarefasDaPauta(postId, env.notion.taskProps.post, (b: any, pg: any) => gravarDireto(b, pg));
+          await recalcularPost(postId, true).catch(() => null);
+          mudouAlgo = true;
+        }
       }
       // Feito; se alguma propriedade não existe na base, fica anotado (o resto foi aplicado).
       const aviso = ignoradas.length ? 'aplicado, mas ignorei (não existe na base): ' + ignoradas.join(', ') : null;

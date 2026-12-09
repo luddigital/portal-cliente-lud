@@ -348,6 +348,10 @@ export function prazoPelaRegua(titulo: string, D: string): string | null {
   const bc = diaDoMesAntes(D, 2, 28);
   const t = titulo.trim();
   const tabela: Record<string, string> = {
+    'Criação de Pauta': diaDoMesAntes(D, 2, 5),
+    'Aprovação | Criação de Pauta': diaDoMesAntes(D, 2, 7),
+    'Aprovação | Pauta': diaDoMesAntes(D, 2, 15),
+    'Botão Produzir Post': diaDoMesAntes(D, 2, 16),
     'Envio de Conteúdos Prévios': diaDoMesAntes(D, 2, 20),
     'Briefing & Copy': bc,
     'Aprovação | Briefing & Copy': somarDias(bc, 1),
@@ -515,4 +519,130 @@ export async function criarCadeiaDeProducao(postId: string, propPost: string, gr
   }
   for (const { pg } of criadas) await gravar('tarefas', pg);
   return criadas.length;
+}
+
+// ---------------------------------------------------------------------------
+// Post novo vindo do artefato (comando 'criar'): modelo de página pelo Formato
+// e as tarefas de pauta pela régua.
+// ---------------------------------------------------------------------------
+
+const rt = (texto: string, bold = false) =>
+  texto ? [{ type: 'text', text: { content: texto }, annotations: { bold, italic: false, strikethrough: false, underline: false, code: false, color: 'default' } }] : [];
+const par = (texto = '') => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(texto), color: 'default' } });
+const tit = (texto: string) => ({ object: 'block', type: 'heading_3', heading_3: { rich_text: rt(texto), color: 'default', is_toggleable: false } });
+const caixa = (texto: string, icone: { name: string; color: string } | null, filhos: any[] = [], cor = 'default') => ({
+  object: 'block',
+  type: 'callout',
+  callout: { rich_text: rt(texto, !icone), icon: icone ? { type: 'icon', icon: icone } : null, color: cor, children: filhos },
+});
+const aba = (nome: string, filhos: any[]) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(nome), color: 'default', children: filhos } });
+
+/**
+ * Página do post como os posts de jan/2027: Tarefas Cliente e as abas Post /
+ * Informações e Materiais / Lud, com as seções que o portal e o artefato leem.
+ * Reels ganha a caixa "Texto para gravação de Voice Over" (vazia: nada de
+ * "Em desenvolvimento / Não tem" aparecendo pra cliente).
+ */
+export function modeloDaPaginaDoPost(formato: string | null): any[] {
+  const reels = /reel/i.test(formato ?? '');
+  const carrossel = /carross/i.test(formato ?? '');
+  const copy = reels ? 'Roteiro do Reel' : carrossel ? 'Copy para carrossel' : 'Copy';
+  return [
+    caixa('Tarefas Cliente', null, [{ object: 'block', type: 'divider', divider: {} }, par()], 'default_background'),
+    {
+      object: 'block',
+      type: 'tab',
+      tab: {
+        children: [
+          aba('Post', [tit(reels ? 'Vídeo' : 'Arte'), par(), { object: 'block', type: 'divider', divider: {} }, tit('Legenda'), par()]),
+          aba('Informações e Materiais', [
+            tit('Informações que precisamos para o post'),
+            caixa('', { name: 'megaphone', color: 'lightgray' }),
+            tit('Materiais que precisamos para o post'),
+            caixa('', { name: 'movie-camera', color: 'lightgray' }),
+            ...(reels ? [caixa('Texto para gravação de Voice Over', { name: 'hand', color: 'gray' })] : []),
+          ]),
+          aba('Lud', [
+            tit('Ideia do Post'),
+            par(),
+            tit('Por que acreditamos nesse post'),
+            par(),
+            tit('Briefing do Post'),
+            par(),
+            tit('Referências para o post'),
+            par(),
+            tit('Materiais'),
+            par(),
+            tit(copy),
+            par(),
+          ]),
+        ],
+      },
+    },
+    par(),
+  ];
+}
+
+const TAREFAS_DA_PAUTA = ['Criação de Pauta', 'Aprovação | Criação de Pauta', 'Aprovação | Pauta', 'Botão Produzir Post'];
+
+/** Tarefas de pauta do post novo (Ordem 01 a 04), prazos pela régua. Não faz nada se o post já tem tarefas. */
+export async function criarTarefasDaPauta(postId: string, propPost: string, gravar: (base: any, pg: any) => Promise<void>): Promise<number> {
+  const sb = await supabaseAdmin();
+  const { data: post } = await sb.from('notion_espelho').select('pagina,data_principal').eq('id', postId).maybeSingle();
+  if (!post) return 0;
+  const { count } = await sb.from('notion_espelho').select('id', { count: 'exact', head: true }).eq('base', 'tarefas').eq('rel_post', postId).eq('arquivado', false);
+  if (count) return 0;
+  const D = post.data_principal ? String(post.data_principal).slice(0, 10) : null;
+  // Forma (entrega, serviço, área, banco) da tarefa mais recente com cada nome.
+  const { data: formas } = await sb
+    .from('notion_espelho')
+    .select('titulo,pagina')
+    .eq('base', 'tarefas')
+    .eq('arquivado', false)
+    .in('titulo', [...TAREFAS_DA_PAUTA, ...TAREFAS_DA_PAUTA.map((t) => `${t} `)])
+    .order('editado', { ascending: false })
+    .limit(200);
+  const relDoPost = (k: string) => post.pagina?.properties?.[k]?.relation ?? [];
+  const hoje = hojeSp();
+  let feitas = 0;
+  for (const [i, titulo] of TAREFAS_DA_PAUTA.entries()) {
+    const forma = (formas ?? []).find((r: any) => String(r.titulo).trim() === titulo)?.pagina ?? null;
+    let prazo = D ? prazoPelaRegua(titulo, D) : null;
+    if (prazo && prazo < hoje) prazo = hoje;
+    const id = randomUUID();
+    const agora = agoraIso();
+    const pg: any = {
+      object: 'page',
+      id,
+      created_time: agora,
+      last_edited_time: agora,
+      archived: false,
+      in_trash: false,
+      icon: forma?.icon ?? null,
+      cover: null,
+      url: `https://www.notion.so/${id.replace(/-/g, '')}`,
+      parent: forma?.parent ?? null,
+      properties: {},
+    };
+    for (const k of COPIAR_DA_FORMA) if (forma?.properties?.[k]) pg.properties[k] = JSON.parse(JSON.stringify(forma.properties[k]));
+    if (!pg.properties['tipo original']) pg.properties['tipo original'] = { id: 'tipo', type: 'select', select: { name: 'TAREFA' } };
+    for (const k of ['Projeto', 'Empresa']) {
+      const rel = relDoPost(k);
+      pg.properties[k] = { id: k, type: 'relation', relation: rel.map((r: any) => ({ id: r.id })), has_more: false };
+    }
+    pg.properties['Tarefa'] = { id: 'title', type: 'title', title: textoRico([{ text: { content: titulo } }]) };
+    pg.properties[propPost] = { id: forma?.properties?.[propPost]?.id ?? 'post', type: 'relation', relation: [{ id: postId }], has_more: false };
+    pg.properties['Status'] = { id: forma?.properties?.['Status']?.id ?? 'status', type: 'status', status: { name: 'Iniciar' } };
+    pg.properties['Ordem'] = { id: forma?.properties?.['Ordem']?.id ?? 'ordem', type: 'select', select: { name: String(i + 1).padStart(2, '0') } };
+    pg.properties['Mãe'] = { id: 'mae', type: 'relation', relation: [], has_more: false };
+    pg.properties['Data Entrega'] = { id: 'de', type: 'date', date: prazo ? { start: prazo, end: null, time_zone: null } : null };
+    pg.properties['Data Inicial'] = { id: 'di', type: 'date', date: prazo ? { start: prazo, end: null, time_zone: null } : null };
+    if (!pg.parent) {
+      const { data: qq } = await sb.from('notion_espelho').select('pagina').eq('base', 'tarefas').eq('arquivado', false).limit(1).maybeSingle();
+      pg.parent = qq?.pagina?.parent ?? null;
+    }
+    await gravar('tarefas', pg);
+    feitas++;
+  }
+  return feitas;
 }
