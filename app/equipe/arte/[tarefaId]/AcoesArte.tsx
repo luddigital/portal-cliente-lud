@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 /**
  * Entregar a arte: cola o link do Drive, põe no post e conclui a tarefa (vai pra aprovação).
+ * Ou só salva o link no post e deixa a tarefa aberta, pra concluir depois.
  * Na alteração, o designer escreve o que mudou (vira comentário no post).
  */
 export function AcoesArte({ tarefaId, jaTemArte, alteracao = false }: { tarefaId: string; jaTemArte: boolean; alteracao?: boolean }) {
@@ -35,6 +36,22 @@ export function AcoesArte({ tarefaId, jaTemArte, alteracao = false }: { tarefaId
       setFeita(true);
       setUrl('');
       setMsg('Enviada pra aprovação.');
+      router.refresh();
+    } catch (e: any) {
+      setMsg(e?.message ?? 'Não deu certo');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  // Só guarda o link no post, sem concluir: o designer conclui depois, quando quiser.
+  async function soSalvarLink() {
+    setOcupado(true);
+    setMsg(null);
+    try {
+      await chamar({ acao: 'link', url: url.trim(), nome: 'Arte' });
+      setUrl('');
+      setMsg('Link salvo. A tarefa continua aberta: conclua quando quiser.');
       router.refresh();
     } catch (e: any) {
       setMsg(e?.message ?? 'Não deu certo');
@@ -77,6 +94,14 @@ export function AcoesArte({ tarefaId, jaTemArte, alteracao = false }: { tarefaId
         className="rounded-full bg-[#2E7D4F] px-4 py-[11px] text-[13.5px] font-bold text-white hover:bg-[#256641] disabled:opacity-40"
       >
         {ocupado ? 'Enviando…' : feita ? 'Enviada' : 'Enviar pra aprovação'}
+      </button>
+      <button
+        type="button"
+        disabled={ocupado || feita || !link || !valido}
+        onClick={soSalvarLink}
+        className="-mt-1 rounded-full border border-[#D6D6D9] bg-white px-4 py-[9px] text-[13px] font-bold text-[#46464B] hover:bg-[#F4F4F5] disabled:opacity-40"
+      >
+        Só salvar o link (concluir depois)
       </button>
       {msg && <p className="text-[12.5px] font-semibold text-[#46464B]">{msg}</p>}
     </section>
