@@ -1,3 +1,4 @@
+import { AlternarTema } from '@/app/_ui/Tema';
 import Link from 'next/link';
 
 /** Cabeçalho da área da equipe, com as abas Minha produção / Arte. */
@@ -23,7 +24,8 @@ export function TopoEquipe({ aba }: { aba: 'me' | 'arte' }) {
           {item('/equipe/me', 'me', 'Minha produção')}
           {item('/equipe/arte', 'arte', 'Arte')}
         </nav>
-        <form action="/api/auth/logout" method="post">
+        <AlternarTema />
+          <form action="/api/auth/logout" method="post">
           <button className="text-[12px] text-mauve transition hover:text-ink">Sair</button>
         </form>
       </div>

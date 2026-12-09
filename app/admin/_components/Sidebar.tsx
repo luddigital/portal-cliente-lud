@@ -1,4 +1,5 @@
 'use client';
+import { AlternarTema } from '@/app/_ui/Tema';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -272,7 +273,10 @@ export function Sidebar() {
             </button>
           );
         })}
-        <form action="/api/auth/logout" method="post" className="mt-auto">
+        <div className="mt-auto">
+          <AlternarTema variante="icone" />
+        </div>
+        <form action="/api/auth/logout" method="post">
           <button type="submit" title="Sair da conta" className="flex h-[38px] w-[38px] items-center justify-center rounded-[11px] text-[#8A8A90] hover:bg-[#F0F0F1] hover:text-[#111113]">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M14 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8" />
@@ -305,6 +309,7 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="border-t border-[#E9E9EB] px-3 py-3">
+        <AlternarTema variante="lista" />
         <form action="/api/auth/logout" method="post">
           <button
             type="submit"

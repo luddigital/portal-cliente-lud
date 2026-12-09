@@ -285,3 +285,26 @@
     padding-right: 28px !important;
   }
 }
+
+/* ===== Modo escuro (escolha de cada pessoa: cookie lud_tema) =====
+   Inverte as cores da página inteira e desfaz a inversão em fotos, vídeos e capas,
+   que continuam com as cores reais. */
+html[data-tema='escuro'] {
+  filter: invert(1) hue-rotate(180deg);
+  background: #fff;
+}
+html[data-tema='escuro'] img,
+html[data-tema='escuro'] video,
+html[data-tema='escuro'] iframe,
+html[data-tema='escuro'] picture,
+html[data-tema='escuro'] canvas,
+html[data-tema='escuro'] [style*='background-image'],
+html[data-tema='escuro'] [data-sem-inverter] {
+  filter: invert(1) hue-rotate(180deg);
+}
+/* Não desinverte duas vezes (imagem dentro de algo já desinvertido). */
+html[data-tema='escuro'] [data-sem-inverter] img,
+html[data-tema='escuro'] [data-sem-inverter] video,
+html[data-tema='escuro'] picture img {
+  filter: none;
+}
