@@ -431,11 +431,12 @@ export async function criarCadeiaDeProducao(postId: string, propPost: string, gr
     // Etapas que o post de origem não tem: pega a forma (entrega, serviço) da tarefa mais recente com esse nome.
     const faltam = itens.filter((i) => !i.base && !i.ehMae).map((i) => i.titulo);
     if (faltam.length) {
-      const nomes = [...new Set(faltam.flatMap((n) => [n, ...Object.keys(RENOMEAR).filter((k) => RENOMEAR[k] === n)]))];
+      // Alguns nomes no Notion têm espaço no fim ("Enviar Post Aprovação ").
+      const nomes = [...new Set(faltam.flatMap((n) => [n, ...Object.keys(RENOMEAR).filter((k) => RENOMEAR[k] === n)]).flatMap((n) => [n, `${n} `]))];
       const { data: formas } = await sb.from('notion_espelho').select('titulo,pagina').eq('base', 'tarefas').eq('arquivado', false).in('titulo', nomes).order('editado', { ascending: false }).limit(300);
       for (const i of itens) {
         if (i.base || i.ehMae) continue;
-        const f = (formas ?? []).find((r: any) => (r.titulo === i.titulo || RENOMEAR[r.titulo] === i.titulo) && ['01', undefined, null].includes(r.pagina?.properties?.['Ordem (1)']?.select?.name));
+        const f = (formas ?? []).find((r: any) => (r.titulo.trim() === i.titulo || RENOMEAR[r.titulo.trim()] === i.titulo) && ['01', undefined, null].includes(r.pagina?.properties?.['Ordem (1)']?.select?.name));
         if (f) i.base = { ...f.pagina, __forma: true };
       }
     }
