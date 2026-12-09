@@ -9,13 +9,13 @@
  *   aba Post: Legenda
  * Pauta só vai quando está aprovada; copy e legenda só quando a copy está aprovada.
  */
-import { Client } from '@notionhq/client';
 import { createHash } from 'crypto';
-import { fetchDoNotion } from './notionFetch';
-import { env } from './env';
 import { supabaseAdmin } from './supabase';
+import { notionCliente } from './notion';
+import { notionDesligado } from './espelho';
 
-const notion = new Client({ auth: env.notion.token, fetch: fetchDoNotion as any });
+// Passa pela cópia: com o Notion desligado, lê e grava nas páginas do portal (notion_blocos).
+const notion = notionCliente;
 
 type Linha = {
   post_id: string;
@@ -287,4 +287,65 @@ export async function rodarFilaProducao(limite = 15): Promise<{ feitos: number; 
 export async function mapaDoPost(postId: string) {
   const blocos = await blocosDaPagina(limpaId(postId));
   return blocos.map((b) => ({ id: b.id.slice(0, 8), tipo: b.type, pai: b.pai.slice(0, 8), filhos: b.filhos, texto: b.texto.slice(0, 60) }));
+}
+
+/**
+ * Notion desligado: a página "Produção de pauta" grava pauta e copy em `conteudo_posts`
+ * (botão Enviar pro portal), mas o portal mostra o texto das seções da página do post.
+ * Aqui a gente leva o que mudou em `conteudo_posts` pras seções da página (na cópia),
+ * campo a campo (hash em `blocos_hash`), como a ponte antiga fazia com o Notion.
+ */
+export async function rodarFilaPortalParaPagina(limite = 15): Promise<{ feitos: number; erros: number; detalhes: any[] }> {
+  const detalhes: any[] = [];
+  if (!(await notionDesligado())) return { feitos: 0, erros: 0, detalhes };
+  const sb = await supabaseAdmin();
+  const desde = new Date(Date.now() - 14 * 86400_000).toISOString();
+  const { data, error } = await sb
+    .from('conteudo_posts')
+    .select('id,titulo,formato,ideia,informacoes_necessarias,materiais_necessarios,briefing,roteiro,legenda,blocos_hash')
+    .like('id', 'lud\\_%')
+    .eq('atualizado_por', 'Produção de pauta')
+    .gte('atualizado_em', desde)
+    .order('atualizado_em', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  let feitos = 0;
+  let erros = 0;
+  for (const r of (data ?? []) as any[]) {
+    if (feitos + erros >= limite) break;
+    const m = String(r.id).match(/^lud_([0-9a-f]{32})$/);
+    if (!m) continue;
+    const l: Linha = {
+      post_id: m[1],
+      titulo: null,
+      formato: r.formato,
+      ideia: r.ideia,
+      porque: null,
+      info: r.informacoes_necessarias,
+      mat: r.materiais_necessarios,
+      briefing: r.briefing,
+      copy: r.roteiro,
+      legenda: r.legenda,
+      status_pauta: 'aprovada',
+      status_copy: 'aprovada',
+      notion_hash: r.blocos_hash ?? {},
+    };
+    // Nada mudou desde a última vez: pula sem abrir a página.
+    const antigo = l.notion_hash ?? {};
+    const muda = (['ideia', 'info', 'mat', 'briefing', 'copy', 'legenda'] as const).some((c) => {
+      const v = String((l as any)[c] ?? '').trim();
+      return v && antigo[c] !== hash(v);
+    });
+    if (!muda) continue;
+    try {
+      const res = await sincronizarPostNoNotion(l);
+      await sb.from('conteudo_posts').update({ blocos_hash: res.hash }).eq('id', r.id);
+      detalhes.push({ post: r.id, titulo: r.titulo, escritos: res.escritos, sem_lugar: res.sem_lugar });
+      feitos++;
+    } catch (e: any) {
+      erros++;
+      detalhes.push({ post: r.id, erro: e?.message });
+    }
+  }
+  return { feitos, erros, detalhes };
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { rodarFilaProducao } from '@/lib/producao-notion';
+import { rodarFilaProducao, rodarFilaPortalParaPagina } from '@/lib/producao-notion';
+import { notionDesligado } from '@/lib/espelho';
 import { invalidarCachesAposMudanca } from '@/lib/notion';
 
 export const runtime = 'nodejs';
@@ -12,11 +13,14 @@ export async function GET(req: Request) {
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'não autorizado' }, { status: 401 });
   }
-  const r = await rodarFilaProducao(20);
-  if (r.feitos) {
+  // Notion desligado: a fila antiga (producao_posts → Notion) fica parada; o texto vem de conteudo_posts.
+  const desligado = await notionDesligado();
+  const r = desligado ? { feitos: 0, erros: 0, detalhes: [] as any[] } : await rodarFilaProducao(20);
+  const p = await rodarFilaPortalParaPagina(12).catch((e: any) => ({ feitos: 0, erros: 1, detalhes: [{ erro: e?.message }] }));
+  if (r.feitos || p.feitos) {
     try {
       invalidarCachesAposMudanca();
     } catch {}
   }
-  return NextResponse.json(r);
+  return NextResponse.json({ notion: r, portal: p });
 }

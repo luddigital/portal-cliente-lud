@@ -167,6 +167,7 @@ async function montarPrevia(postId: string, ehAdmin: boolean) {
     legenda: post.legenda ?? '',
     formatoTipo: post.formatoTipo,
     dataPostagem: post.data,
+    demanda: ehAdmin ? post.demanda ?? null : undefined,
     formato:
       post.formato.map((f) => f.name).join(', ') ||
       ({ post: 'Carrossel', reels: 'Reels', story: 'Stories', desconhecido: '' } as const)[post.formatoTipo],

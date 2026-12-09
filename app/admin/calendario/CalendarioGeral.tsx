@@ -4,7 +4,8 @@
  * Calendário com os posts de todos os clientes (página Calendário), nos mesmos 3 meses da visão macro.
  * Cada post mostra a foto do cliente e o título, com a cor do status; clicar abre a prévia.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { lerDaUrl, useEspelharNaUrl } from '../_ui/lugarNaUrl';
 import type { PostCalendario } from '@/lib/notion';
 import { PreviaPostModal } from '../aprovacoes/PreviaPostModal';
 import { ST, type St } from '../_ui/lud';
@@ -47,6 +48,16 @@ export function CalendarioGeral({
   const [previa, setPrevia] = useState<string | null>(null);
   // Cartão do hover: etapa atual do post (Status Geral do Notion) sem precisar abrir.
   const [hover, setHover] = useState<{ p: PostCalendario; x: number; y: number } | null>(null);
+  // Atualizou a página: volta pro mês e cliente que estavam na tela (ficam na URL).
+  useEffect(() => {
+    const m0 = lerDaUrl('cal');
+    if (m0 && meses.includes(m0)) setMes(m0);
+    const c0 = lerDaUrl('cli');
+    if (c0) setCli(c0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEspelharNaUrl('cal', mes === meses[0] ? null : mes);
+  useEspelharNaUrl('cli', cli === 'todos' ? null : cli);
 
   const porId = useMemo(() => new Map(clientes.map((c) => [semTraco(c.projetoId), c])), [clientes]);
   const doMes = useMemo(

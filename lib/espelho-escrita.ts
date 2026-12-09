@@ -304,7 +304,7 @@ function diaDoMesAntes(dia: string, mesesAntes: number, n: number): string {
 const hojeSp = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
 /** Prazo de cada tarefa pela régua (null = usa a mesma distância do post de origem). */
-function prazoPelaRegua(titulo: string, D: string): string | null {
+export function prazoPelaRegua(titulo: string, D: string): string | null {
   const S = segundaDa(D);
   const bc = diaDoMesAntes(D, 2, 28);
   const t = titulo.trim();

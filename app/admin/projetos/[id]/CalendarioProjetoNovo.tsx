@@ -7,6 +7,7 @@
  * post abre a prévia (PreviaPostModal).
  */
 import { useEffect, useMemo, useState } from 'react';
+import { lerDaUrl, useEspelharNaUrl } from '../../_ui/lugarNaUrl';
 import { useAoMudarPost } from '@/app/admin/_ui/postMudou';
 import Link from 'next/link';
 import type { PostCalendario } from '@/lib/notion';
@@ -48,6 +49,17 @@ export function CalendarioProjetoNovo({
   const [erro, setErro] = useState(false);
   const [previa, setPrevia] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
+  // Atualizou a página: o servidor já abre no ?mes= da URL; a visão (mês/semana/lista) volta daqui.
+  useEffect(() => {
+    const v0 = lerDaUrl('vis') as Visao | null;
+    if (v0 && v0 !== visao) setVisao(v0);
+    const s0 = lerDaUrl('sem');
+    if (s0 && /^\d{4}-\d{2}-\d{2}$/.test(s0)) setSemanaSeg(s0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEspelharNaUrl('mes', `${atual.ano}-${String(atual.mes).padStart(2, '0')}`);
+  useEspelharNaUrl('vis', visao === 'mes' ? null : visao);
+  useEspelharNaUrl('sem', visao === 'semana' ? semanaSeg : null);
   // Mudou algo no popup do post: esquece os meses guardados e busca de novo o que está na tela.
   useAoMudarPost(() => {
     setPorMes({});

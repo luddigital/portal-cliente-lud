@@ -1,5 +1,6 @@
 'use client';
 import { avisarPostMudou } from '../_ui/postMudou';
+import { FormatoEditavel } from './FormatoEditavel';
 import { ComentariosLud } from '@/app/post/[id]/ComentariosLud';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -36,6 +37,8 @@ type Preview = {
   formatoTipo: string;
   dataPostagem: string | null;
   formato: string;
+  /** "O que precisamos de você" (só equipe). */
+  demanda?: string | null;
   status: string | null;
   arquivos: Arquivo[];
   /** Materiais do cliente: pasta de materiais do post no Drive + links de material (só equipe). */
@@ -1193,7 +1196,20 @@ export function PreviaPostModal({
               {preview && (
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                   {preview.dataPostagem && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#636369]">📅 {dataPostagemTexto(preview.dataPostagem)}</span>}
-                  {preview.formato && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#636369]">{emojiDoFormato(preview.formato) ?? '📝'} {preview.formato}</span>}
+                  {preview.demanda === undefined ? (
+                    preview.formato && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#636369]">{emojiDoFormato(preview.formato) ?? '📝'} {preview.formato}</span>
+                  ) : (
+                    <FormatoEditavel
+                      postId={postId}
+                      formato={preview.formato}
+                      demanda={preview.demanda ?? null}
+                      aoSalvar={(r) => {
+                        houveMutacao.current = true;
+                        window.dispatchEvent(new CustomEvent('lud:dados-mudaram', { detail: { postId, criadas: r.criadas.map((c) => ({ ...c, pessoa: null })), fechadas: r.excluidas } }));
+                        buscarPrevia(postId, true).then((j) => setPreview(j)).catch(() => {});
+                      }}
+                    />
+                  )}
                 </div>
               )}
             </div>
