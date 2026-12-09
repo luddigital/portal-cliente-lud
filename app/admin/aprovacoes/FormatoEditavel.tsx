@@ -58,7 +58,6 @@ export function FormatoEditavel({
   }, [aberto]);
 
   const mudouFmt = fmt && fmt !== formatoInicial(formato);
-  const mudouPrec = prec && prec !== (demanda ?? '');
 
   async function salvar() {
     setSalvando(true);
@@ -68,7 +67,8 @@ export function FormatoEditavel({
       const r = await fetch(`/api/admin/post/${postId}/formato`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ formato: mudouFmt ? fmt : undefined, precisamos: mudouPrec ? prec : undefined }),
+        // O que precisamos vai sempre: mesmo sem mudar, salvar confere as tarefas de material (cria as que faltam).
+        body: JSON.stringify({ formato: mudouFmt ? fmt : undefined, precisamos: prec || undefined }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error ?? 'Não consegui salvar.');
@@ -128,7 +128,7 @@ export function FormatoEditavel({
             {msg && !erro && <span className="mr-auto text-[11.5px] text-[#2E7D4F]">{msg}</span>}
             <button
               type="button"
-              disabled={salvando || (!mudouFmt && !mudouPrec)}
+              disabled={salvando || (!mudouFmt && !prec)}
               onClick={salvar}
               className="rounded-full bg-[#111113] px-4 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-40"
             >
