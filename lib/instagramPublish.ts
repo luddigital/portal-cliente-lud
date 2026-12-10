@@ -111,11 +111,13 @@ export async function publicarNoIG(opts: {
   formato: FormatoIG;
   itens: MidiaItem[];
   caption: string;
+  /** Capa do Reels (URL pública de imagem). Vira `cover_url` no container. */
+  coverUrl?: string;
 }): Promise<PublicacaoResultado> {
   if (!env.instagram.graphToken) {
     return { ok: false, error: 'IG_GRAPH_TOKEN não configurado', etapa: 'config' };
   }
-  const { igUserId, itens, caption } = opts;
+  const { igUserId, itens, caption, coverUrl } = opts;
   if (!itens.length) return { ok: false, error: 'nenhuma mídia pra publicar', etapa: 'input' };
 
   // Normaliza o formato de acordo com o que realmente veio.
@@ -135,6 +137,8 @@ export async function publicarNoIG(opts: {
         video_url: item.url,
         caption,
         share_to_feed: 'true',
+        // Capa do Reels (o jpg da pasta). A Meta baixa dessa URL pública.
+        ...(coverUrl ? { cover_url: coverUrl } : {}),
       });
       await esperarPronto(creationId, 40, 3000); // vídeo pode levar minutos
     } else if (formato === 'CAROUSEL') {

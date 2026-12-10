@@ -72,7 +72,7 @@ export async function POST(req: Request) {
     const midia = await resolverMidiaDoPost(extrairPostId(body.postId));
     if ('erro' in midia) return NextResponse.json({ error: midia.erro }, { status: 400 });
     const caption = (body.caption ?? '').trim() || midia.legenda;
-    const r = await publicarNoIG({ igUserId, formato: midia.formato, itens: midia.itens, caption });
+    const r = await publicarNoIG({ igUserId, formato: midia.formato, itens: midia.itens, caption, coverUrl: midia.coverUrl });
     if (!r.ok) return NextResponse.json({ error: r.error, etapa: r.etapa }, { status: 502 });
     return NextResponse.json({ ok: true, mediaId: r.mediaId, permalink: r.permalink });
   }

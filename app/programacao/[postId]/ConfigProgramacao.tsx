@@ -181,16 +181,17 @@ async function capturarQuadros(url: string, n: number): Promise<string[]> {
 
 function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
   const video = arquivos.find(ehVideo) ?? null;
+  const capaArquivo = arquivos.find(ehImagem) ?? null; // o jpg de capa solto na pasta
   const [quadros, setQuadros] = useState<string[]>([]);
   const [lendo, setLendo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [capa, setCapa] = useState<string | null>(null);
+  const [capa, setCapa] = useState<string | null>(capaArquivo ? src(capaArquivo) : null);
   const [posY, setPosY] = useState(50);
   const [noFeed, setNoFeed] = useState(true);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!video) return;
+    if (!video || capaArquivo) return; // tem jpg de capa na pasta? não precisa extrair quadros
     let cancelado = false;
     setLendo(true);
     setErro(null);
@@ -205,7 +206,7 @@ function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
     return () => {
       cancelado = true;
     };
-  }, [video?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [video?.id, capaArquivo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function subir(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -223,24 +224,30 @@ function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
       </div>
       <div className="flex min-w-0 flex-col gap-3">
         <b className="text-[14px]">Capa do Reels</b>
-        <span className="text-[12px] text-[#636369]">Escolha um quadro do vídeo ou suba uma imagem.</span>
-        <div className="grid grid-cols-6 gap-1.5">
-          {lendo && quadros.length === 0
-            ? Array.from({ length: 6 }).map((_, k) => <span key={k} className="aspect-[9/16] animate-pulse rounded-[8px] bg-[#F1F1F2]" />)
-            : quadros.map((q, k) => (
-                <button key={k} type="button" onClick={() => setCapa(q)} className={`aspect-[9/16] overflow-hidden rounded-[8px] border-2 ${capa === q ? 'border-[#111113]' : 'border-transparent'}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={q} alt={`Quadro ${k + 1}`} className="h-full w-full object-cover" />
-                </button>
-              ))}
-        </div>
-        {erro && <span className="text-[12px] text-[#7E211C]">{erro}</span>}
-        <div>
-          <input ref={inputRef} type="file" accept="image/*" onChange={subir} className="hidden" />
-          <button type="button" onClick={() => inputRef.current?.click()} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-extrabold hover:bg-[#F4F4F5]">
-            Subir imagem
-          </button>
-        </div>
+        {capaArquivo ? (
+          <span className="text-[12px] text-[#636369]">Essa é a capa que está na pasta do post — é ela que sobe pro Instagram.</span>
+        ) : (
+          <>
+            <span className="text-[12px] text-[#636369]">Não achei um jpg de capa na pasta. Escolha um quadro do vídeo ou suba uma imagem.</span>
+            <div className="grid grid-cols-6 gap-1.5">
+              {lendo && quadros.length === 0
+                ? Array.from({ length: 6 }).map((_, k) => <span key={k} className="aspect-[9/16] animate-pulse rounded-[8px] bg-[#F1F1F2]" />)
+                : quadros.map((q, k) => (
+                    <button key={k} type="button" onClick={() => setCapa(q)} className={`aspect-[9/16] overflow-hidden rounded-[8px] border-2 ${capa === q ? 'border-[#111113]' : 'border-transparent'}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={q} alt={`Quadro ${k + 1}`} className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+            </div>
+            {erro && <span className="text-[12px] text-[#7E211C]">{erro}</span>}
+            <div>
+              <input ref={inputRef} type="file" accept="image/*" onChange={subir} className="hidden" />
+              <button type="button" onClick={() => inputRef.current?.click()} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-extrabold hover:bg-[#F4F4F5]">
+                Subir imagem
+              </button>
+            </div>
+          </>
+        )}
         {capa && (
           <div className="flex items-start gap-3">
             <div className="aspect-[4/5] w-[120px] shrink-0 overflow-hidden rounded-[10px] bg-[#F4F4F5]">
@@ -257,7 +264,11 @@ function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
             </div>
           </div>
         )}
-        <AvisoNaoEnviado>Capa, corte e “mostrar no feed” ainda não são enviados pro Instagram. O Reels sobe com a capa padrão; troque a capa no app depois de publicar.</AvisoNaoEnviado>
+        {capaArquivo ? (
+          <AvisoNaoEnviado>A capa (o jpg da pasta) já sobe pro Instagram junto com o Reels. O corte 4:5 e o “mostrar no feed” ainda são ajustes manuais no app depois de publicar.</AvisoNaoEnviado>
+        ) : (
+          <AvisoNaoEnviado>Sem um jpg de capa na pasta, o Instagram usa um quadro padrão do vídeo. Pra escolher a capa, coloque um jpg na pasta do Drive do post.</AvisoNaoEnviado>
+        )}
       </div>
     </div>
   );
