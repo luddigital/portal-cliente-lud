@@ -583,7 +583,8 @@ export function modeloDaPaginaDoPost(formato: string | null): any[] {
   ];
 }
 
-const TAREFAS_DA_PAUTA = ['Criação de Pauta', 'Aprovação | Criação de Pauta', 'Aprovação | Pauta', 'Botão Produzir Post'];
+// Sem "Botão Produzir Post" (10/12/2026): a produção nasce sozinha quando o cliente aprova a pauta.
+const TAREFAS_DA_PAUTA = ['Criação de Pauta', 'Aprovação | Criação de Pauta', 'Aprovação | Pauta'];
 
 /** Tarefas de pauta do post novo (Ordem 01 a 04), prazos pela régua. Não faz nada se o post já tem tarefas. */
 export async function criarTarefasDaPauta(postId: string, propPost: string, gravar: (base: any, pg: any) => Promise<void>): Promise<number> {

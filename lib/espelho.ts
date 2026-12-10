@@ -463,8 +463,8 @@ export async function gravarDireto(base: Base, pg: any): Promise<void> {
       await criarCadeiaDeProducao(comTraco(pid), env.notion.taskProps.post, (b: any, p: any) => gravarPaginas(b, [p], true, true));
     }
   }
-  // Pauta aprovada pelo cliente (posts de fev/2027 em diante): conclui o "Botão Produzir Post"
-  // sozinho e a produção nasce (decisão de 07/12/2026). Sem botão, cria a cadeia direto.
+  // Pauta aprovada pelo cliente: a produção nasce sozinha (sem o "Botão Produzir Post",
+  // decisão de 10/12/2026, pra todos os posts). Se ainda existir um botão aberto, conclui ele.
   if (
     base === 'tarefas' &&
     textoDe(pg.properties?.['Tarefa']?.title).trim() === 'Aprovação | Pauta' &&
@@ -478,10 +478,10 @@ export async function gravarDireto(base: Base, pg: any): Promise<void> {
 }
 
 async function produzirAoAprovarPauta(postId: string): Promise<void> {
-  const { INICIO_CADEIA_NOVA, criarCadeiaDeProducao } = await import('./espelho-escrita');
+  const { criarCadeiaDeProducao } = await import('./espelho-escrita');
   const sb = await supabaseAdmin();
   const { data: post } = await sb.from('notion_espelho').select('data_principal').eq('id', postId).maybeSingle();
-  if (!post?.data_principal || String(post.data_principal).slice(0, 10) < INICIO_CADEIA_NOVA) return;
+  if (!post?.data_principal) return;
   const { data: ts } = await sb.from('notion_espelho').select('pagina').eq('base', 'tarefas').eq('rel_post', postId).eq('arquivado', false);
   const tarefas = (ts ?? []).map((r: any) => r.pagina);
   const status = (t: any) => t.properties?.[env.notion.taskProps.status]?.status?.name ?? '';

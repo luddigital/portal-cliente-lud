@@ -293,7 +293,7 @@ export function CalendarioConteudo({
       )}
 
       <p className="text-[11.5px] text-t3">
-        Ao abrir uma pauta você vê as tarefas dela: conclua &quot;Criação de Pauta&quot; e a aprovação interna; o cliente aprova a pauta pelo portal; aí aparece &quot;Produzir post&quot;, que cria as tarefas de produção com os prazos da régua.
+        Ao abrir uma pauta você vê as tarefas dela: conclua &quot;Criação de Pauta&quot; e a aprovação interna; quando o cliente aprova a pauta pelo portal, as tarefas de produção nascem sozinhas com os prazos da régua.
       </p>
 
       {editando && (

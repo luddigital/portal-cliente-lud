@@ -353,7 +353,12 @@ export async function atualizarTarefaDoPortal(
 }
 
 export async function concluirTarefaDoPortal(id: string): Promise<TarefaPortal> {
-  return atualizarTarefaDoPortal(id, { status: 'Concluído', finalizadaEm: new Date().toISOString() });
+  const t = await atualizarTarefaDoPortal(id, { status: 'Concluído', finalizadaEm: new Date().toISOString() });
+  // Cliente aprovou a pauta: a produção nasce sozinha (sem botão "Produzir post").
+  if (String(t.titulo ?? '').trim() === 'Aprovação | Pauta' && (t as any).postId) {
+    await produzirPostDoPortal((t as any).postId).catch((e) => console.warn('[produção automática portal]', e?.message));
+  }
+  return t;
 }
 
 export async function reabrirTarefaDoPortal(id: string, status?: string | null): Promise<TarefaPortal> {
@@ -419,14 +424,13 @@ function prazo17h(dia: string): string {
   return `${alvo}T17:00:00-03:00`;
 }
 
-/** Fase de pauta (4 tarefas, como no Notion). */
+/** Fase de pauta (3 tarefas; a produção nasce sozinha quando o cliente aprova a pauta). */
 export function tarefasDaPauta(dataPostagem: string | null): NovaTarefa[] {
   const D = dataPostagem ?? hojeSp();
   return [
     { titulo: 'Criação de Pauta', ordem: 1, prazo: prazo17h(diaDoMesAntes(D, 2, 5)) },
     { titulo: 'Aprovação | Criação de Pauta', ordem: 2, prazo: prazo17h(diaDoMesAntes(D, 2, 7)) },
     { titulo: 'Aprovação | Pauta', ordem: 3, prazo: prazo17h(diaDoMesAntes(D, 2, 15)) },
-    { titulo: 'Botão Produzir Post', ordem: 4, prazo: prazo17h(diaDoMesAntes(D, 2, 16)) },
   ];
 }
 
