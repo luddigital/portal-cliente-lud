@@ -72,8 +72,8 @@ function QuemBox({ q, nomes }: { q: QuadroEntrega; nomes: string[] }) {
     </div>
   );
 }
-const BTN = 'inline-flex h-8 items-center whitespace-nowrap rounded-[10px] border border-[#D6D6D9] bg-white px-3 text-[12.5px] font-extrabold text-[#111113] hover:bg-[#F4F4F5]';
-const CARD = 'rounded-[20px] border border-[#E9E9EB] bg-white';
+const BTN = 'inline-flex h-8 items-center whitespace-nowrap rounded-full border border-[#D6D6D9] bg-white px-3 text-[12.5px] font-bold text-[#111113] hover:bg-[#F4F4F5]';
+const CARD = 'rounded-[14px] border border-[#E9E9EB] bg-white';
 
 type PorCliente = { handle: string; n: number };
 
@@ -163,9 +163,7 @@ function Numero({ n, rotulo, cor = '#111113', grande = false }: { n: number; rot
 export function Secao({ n, titulo, sub }: { n: number; titulo: string; sub?: string }) {
   return (
     <div className="flex flex-wrap items-baseline gap-2.5 pt-2.5">
-      <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#636369]">
-        {n} · {titulo}
-      </span>
+      <b className="text-[15px] font-extrabold tracking-[-0.01em] text-[#111113]">{titulo}</b>
       {sub && <span className="text-[12.5px] text-[#8A8A90]">{sub}</span>}
     </div>
   );
@@ -189,18 +187,22 @@ export function Kpis({ quadros, hoje, deHoje }: { quadros: QuadroEntrega[]; hoje
   const nSem = quadros.filter((q) => /semanal/i.test(q.frequencia ?? '')).length;
   const nMen = quadros.filter((q) => /mensal/i.test(q.frequencia ?? '')).length;
   const lista = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
-  const box = (cor: Cor | 'neutro', rotulo: string, n: number, sub: string) => {
-    const c = cor === 'neutro' ? { bg: '#F0F0F1', tx: '#111113' } : ST[cor];
-    return (
-      <div className="flex min-w-0 flex-col gap-1 rounded-[18px] px-[18px] py-4" style={{ background: c.bg, color: c.tx }}>
-        <span className="text-[11px] font-extrabold uppercase tracking-[0.07em]">{rotulo}</span>
-        <b className="text-[40px] font-extrabold leading-none tracking-[-0.03em]">{n}</b>
-        <span className="truncate text-[12.5px] opacity-85">{sub}</span>
-      </div>
-    );
-  };
+  // Mesmo cartão da Home: branco, rótulo cinza com a bolinha da cor do estado.
+  const PONTO: Record<string, string> = { hoje: '#C2417E', atr: '#B42318', cheg: '#7462D6', neutro: '#B4B4B9' };
+  const box = (cor: Cor | 'neutro', rotulo: string, n: number, sub: string) => (
+    <div className="flex min-w-0 flex-col gap-1 rounded-[18px] border border-[#E9E9EB] bg-white px-4 py-3.5">
+      <span className="flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-[#8A8A90]">
+        <span className="h-[7px] w-[7px] rounded-full" style={{ background: PONTO[cor] ?? '#B4B4B9' }} />
+        {rotulo}
+      </span>
+      <b className="text-[26px] font-extrabold leading-[1.1] tabular-nums" style={{ color: cor === 'atr' && n > 0 ? '#B42318' : '#111113' }}>
+        {n}
+      </b>
+      <span className="truncate text-[12px] text-[#636369]">{sub}</span>
+    </div>
+  );
   return (
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {box('hoje', 'Vence hoje', deHoje.length, deHoje.length ? lista(deHoje.map((q) => q.nome)) : 'nenhuma entrega hoje')}
       {box('atr', 'Em atraso', atrasos.length, atrasos.length ? `${plural(atrasos.reduce((s, g) => s + g.total, 0), 'post vencido', 'posts vencidos')} em ${plural(atrasos.length, 'entrega', 'entregas')}` : 'tudo em dia')}
       {box('cheg', 'Próximos 7 dias', prox.length, prox.length ? lista(diasProx) : 'nada vence na semana')}
@@ -434,7 +436,7 @@ function LinhaEntrega({ q, prazo, feitas, abertas, limpa, grupo }: { q: QuadroEn
   return (
     <div data-linha-entrega={grupo ? `${grupo}-${q.id}` : undefined} className={`${GRADE} min-h-[56px] border-b border-[#F4F4F5] py-2 last:border-b-0`}>
       {prazo}
-      <Link href={rotas.entrega(q.id)} className="truncate text-[14px] font-extrabold hover:underline">
+      <Link href={rotas.entrega(q.id)} className="truncate text-[13.5px] font-bold hover:underline">
         {q.nome}
       </Link>
       <Andamento feitas={feitas} abertas={abertas} limpa={limpa} />
@@ -498,7 +500,7 @@ export async function ListaEntregas({
   return (
     <div className={`${CARD} overflow-x-auto min-h-fit`}>
       <div className="min-w-[760px]">
-        <div className={`${GRADE} border-b border-[#E9E9EB] py-2.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#636369]`}>
+        <div className={`${GRADE} border-b border-[#EDEDEF] py-2 text-[12px] font-semibold text-[#8A8A90]`}>
           <span>Prazo</span>
           <span>Entrega</span>
           <span>Andamento</span>
@@ -512,14 +514,14 @@ export async function ListaEntregas({
           sub={atrasos.length ? `${plural(atrasos.length, 'entrega', 'entregas')} · ${plural(postsAtr, 'post', 'posts')} · do mais antigo pro mais novo` : 'nada atrasado'}
           bg={ST.atr.bg}
           tx={ST.atr.tx}
-          ponto={limpa ? '#B42318' : undefined}
+          ponto="#B42318"
         />
         {atrasos.length === 0 && <div className="px-5 py-3 text-[13px] font-bold text-[#2E5520]">✓ Nada atrasado.</div>}
         {atrasos.map((g, i) => {
           const n = dias(g.maisAntigo, hoje);
           return <LinhaEntrega key={g.q.id} q={g.q} prazo={<PrazoCel data={g.maisAntigo} sub={`há ${plural(n, 'dia', 'dias')}`} cor="#B42318" />} feitas={progAtr[i].feitas} abertas={g.total} limpa={limpa} grupo="atr" />;
         })}
-        <FaixaGrupo titulo={`Vence hoje · ${dataHoje}`} sub={`${plural(deHoje.length, 'entrega', 'entregas')} · ${plural(postsHoje, 'post', 'posts')}`} bg={ST.hoje.bg} tx={ST.hoje.tx} ponto={limpa ? '#C2417E' : undefined} />
+        <FaixaGrupo titulo={`Vence hoje · ${dataHoje}`} sub={`${plural(deHoje.length, 'entrega', 'entregas')} · ${plural(postsHoje, 'post', 'posts')}`} bg={ST.hoje.bg} tx={ST.hoje.tx} ponto="#C2417E" />
         {deHoje.length === 0 && <div className="px-5 py-3 text-[13px] text-[#636369]">Nenhuma entrega vence hoje.</div>}
         {deHoje.map((q, i) => (
           <LinhaEntrega key={q.id} q={q} prazo={<PrazoCel data={hoje} sub="vence hoje" cor="#C2417E" />} feitas={progHoje[i].feitas} abertas={abertasHoje[i]} limpa={limpa} grupo="hoje" />
@@ -528,7 +530,7 @@ export async function ListaEntregas({
         ) : (
           <>
         <div data-grupo-entregas="hoje" className="flex flex-col">
-        <FaixaGrupo titulo={`Vence hoje · ${dataHoje}`} sub={`${plural(deHoje.length, 'entrega', 'entregas')} · ${plural(postsHoje, 'post', 'posts')}`} bg={ST.hoje.bg} tx={ST.hoje.tx} ponto={limpa ? '#C2417E' : undefined} />
+        <FaixaGrupo titulo={`Vence hoje · ${dataHoje}`} sub={`${plural(deHoje.length, 'entrega', 'entregas')} · ${plural(postsHoje, 'post', 'posts')}`} bg={ST.hoje.bg} tx={ST.hoje.tx} ponto="#C2417E" />
         {deHoje.length === 0 && <div className="px-5 py-3 text-[13px] text-[#636369]">Nenhuma entrega vence hoje.</div>}
         {deHoje.map((q, i) => (
           <LinhaEntrega key={q.id} q={q} prazo={<PrazoCel data={hoje} sub="vence hoje" cor="#C2417E" />} feitas={progHoje[i].feitas} abertas={abertasHoje[i]} limpa={limpa} grupo="hoje" />
@@ -540,7 +542,7 @@ export async function ListaEntregas({
           sub={atrasos.length ? `${plural(atrasos.length, 'entrega', 'entregas')} · ${plural(postsAtr, 'post', 'posts')} · do mais antigo pro mais novo` : 'nada atrasado'}
           bg={ST.atr.bg}
           tx={ST.atr.tx}
-          ponto={limpa ? '#B42318' : undefined}
+          ponto="#B42318"
         />
         {atrasos.length === 0 && <div className="px-5 py-3 text-[13px] font-bold text-[#2E5520]">✓ Nada atrasado.</div>}
         {atrasos.map((g, i) => {
@@ -556,7 +558,7 @@ export async function ListaEntregas({
           sub={`${plural(prox.length, 'entrega', 'entregas')} · ${plural(postsProx, 'post', 'posts')}${diasVazios.length ? ` · nada vence ${diasVazios.map(diaSemana).join(', ')}` : ''}`}
           bg={ST.cheg.bg}
           tx={ST.cheg.tx}
-          ponto={limpa ? '#7462D6' : undefined}
+          ponto="#7462D6"
         />
         {prox.length === 0 && <div className="px-5 py-3 text-[13px] text-[#636369]">Nada vence nos próximos 7 dias.</div>}
         {prox.map((q, i) => {

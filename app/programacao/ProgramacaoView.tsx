@@ -223,359 +223,122 @@ export function ProgramacaoView({
     aguard: (prontosCount / total) * 100,
   } : { pub: 0, prg: 0, aguard: 0 };
 
+  const pct = total > 0 ? Math.round((encaminhados / total) * 100) : 0;
+  const kpis: { rot: string; ponto: string; n: number; sub: string }[] = [
+    { rot: 'PRA PROGRAMAR', ponto: '#C2417E', n: prontosCount, sub: prontosCount ? 'arte aprovada, falta agendar' : 'nada esperando' },
+    { rot: 'PROGRAMADOS', ponto: '#5E89B5', n: programadosCount, sub: 'esperando a data chegar' },
+    { rot: 'PUBLICADOS', ponto: '#2E7D4F', n: publicadosCount, sub: 'já foram pro ar' },
+    { rot: 'ENCAMINHADOS', ponto: '#B4B4B9', n: encaminhados, sub: `de ${total} da semana · ${pct}%` },
+  ];
+
   return (
-    <div className="min-h-screen pb-16">
-      {/* HEADER */}
-      <header>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
-          <div>
-            <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">
-              Programação de posts
-            </h1>
-            <p className="text-[13.5px] text-[#46464B]">
-              Do calendário aprovado à publicação.
-            </p>
+    <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-[18px] px-4 pb-16 pt-7 sm:px-8">
+      {/* Cabeçalho no padrão das outras páginas */}
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[12.5px] font-bold text-[#46464B]">Produção</p>
+          <h1 className="text-[30px] font-extrabold leading-tight tracking-[-0.02em] text-[#111113]">Programação</h1>
+          <p className="text-[13.5px] text-[#636369]">{projetoNome} · {rotuloSemana(weekStart, weekEnd)}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={projetoIdSelecionado}
+            onChange={(e) => trocarProjeto(e.target.value)}
+            className="h-[34px] rounded-full border border-[#E9E9EB] bg-white px-3.5 text-[12.5px] font-semibold text-[#111113]"
+          >
+            <option value="todos">Todos os clientes</option>
+            {projetos.map((p) => (
+              <option key={p.id} value={p.id}>{p.nome}</option>
+            ))}
+          </select>
+          <div className="flex h-[34px] items-center rounded-full border border-[#E9E9EB] bg-white px-1">
+            <button type="button" onClick={() => irPara(-1)} aria-label="Semana anterior" className="h-7 w-7 rounded-full text-[13px] text-[#46464B] hover:bg-[#F4F4F5]">‹</button>
+            <span className="min-w-[120px] px-1 text-center text-[12.5px] font-semibold text-[#111113]">{rotuloSemana(weekStart, weekEnd)}</span>
+            <button type="button" onClick={() => irPara(1)} aria-label="Próxima semana" className="h-7 w-7 rounded-full text-[13px] text-[#46464B] hover:bg-[#F4F4F5]">›</button>
           </div>
-          <div className="flex items-center gap-3">
-            <select
-              value={projetoIdSelecionado}
-              onChange={(e) => trocarProjeto(e.target.value)}
-              className="rounded-full border border-[rgba(21,21,33,0.13)] bg-white px-3 py-1.5 text-[12px] text-ink"
-            >
-              <option value="todos">Todos os clientes</option>
-              {projetos.map((p) => (
-                <option key={p.id} value={p.id}>{p.nome}</option>
-              ))}
-            </select>
-            <div className="flex items-center gap-1 rounded-full bg-bgSoft p-1">
-              <button type="button" onClick={() => irPara(-1)} className="rounded-full px-3 py-1 text-[12px] text-ink transition hover:bg-white">←</button>
-              <span className="min-w-[180px] px-2 text-center text-[12px] font-semibold text-ink">
-                {rotuloSemana(weekStart, weekEnd)}
-              </span>
-              <button type="button" onClick={() => irPara(1)} className="rounded-full px-3 py-1 text-[12px] text-ink transition hover:bg-white">→</button>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMostrarComoProgramar(true)}
+            className="h-[34px] rounded-full border border-[#E9E9EB] bg-white px-3.5 text-[12.5px] font-semibold text-[#46464B] hover:bg-[#F4F4F5]"
+          >
+            Como programar
+          </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-6 py-6 space-y-10">
-        {/* CICLO — contexto do processo */}
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[rgba(21,21,33,0.08)] bg-white p-3 text-[11px] text-t3 shadow-[0_1px_2px_rgba(21,21,33,0.03)]">
-          {['Briefing & Copy', 'Curadoria', 'Arte', 'Aprovação cliente', 'Programação & Publicação', 'Análise'].map((s, i) => {
-            const atual = i === 4;
-            const feito = i < 4;
+      {/* Números (mesmo cartão da Home) */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {kpis.map((k) => (
+          <div key={k.rot} className="flex min-w-0 flex-col gap-1 rounded-[18px] border border-[#E9E9EB] bg-white px-4 py-3.5">
+            <span className="flex items-center gap-1.5 text-[10.5px] font-extrabold tracking-[0.08em] text-[#8A8A90]">
+              <span className="h-[7px] w-[7px] rounded-full" style={{ background: k.ponto }} />
+              {k.rot}
+            </span>
+            <b className="text-[26px] font-extrabold leading-[1.1] tabular-nums text-[#111113]">{k.n}</b>
+            <span className="truncate text-[12px] text-[#636369]">{k.sub}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Semana */}
+      <section className="overflow-x-auto rounded-[14px] border border-[#EDEDEF] bg-white">
+        <div className="grid min-w-[840px] grid-cols-7">
+          {celulas.map((c, i) => {
+            const doDia = postsPorData.get(c.iso) ?? [];
+            const ehHoje = c.iso === hojeIso;
             return (
-              <div key={s} className="flex items-center gap-1.5">
-                <span
-                  className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold"
-                  style={{
-                    background: atual ? 'var(--cal-agendado)' : feito ? 'var(--prazo-em-dia-soft)' : 'var(--bgSoft)',
-                    color: atual ? '#fff' : feito ? 'var(--prazo-em-dia)' : 'var(--t3)',
-                  }}
-                >
-                  {feito ? '✓' : i + 1}
-                </span>
-                <span className={atual ? 'font-semibold text-ink' : ''}>{s}</span>
-                {i < 5 && <span className="ml-1 text-t3">→</span>}
+              <div key={c.iso} className={`flex min-h-[200px] flex-col gap-1.5 p-2 ${i ? 'border-l border-[#F2F2F4]' : ''} ${ehHoje ? 'bg-[#FAFAFA]' : ''}`}>
+                <div className="flex items-center gap-1.5 px-1 pb-1">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8A8A90]">{DIAS_SEMANA[i]}</span>
+                  <span className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[12.5px] font-bold ${ehHoje ? 'bg-[#111113] text-white' : 'text-[#111113]'}`}>{c.dia}</span>
+                </div>
+                {doDia.map((p) => {
+                  const b = balde(p);
+                  const cores = coresChip(p, b);
+                  const label = labelChip(p, b);
+                  return (
+                    <button
+                      type="button"
+                      key={p.id}
+                      onClick={() => setPostAberto(p)}
+                      className="flex w-full flex-col items-start gap-1 rounded-[10px] border border-[#EDEDEF] bg-white px-2 py-1.5 text-left hover:border-[#B4B4B9]"
+                      title={`${tituloSeguro(p.titulo)} · ${label}${p.projetoNome ? ` · ${p.projetoNome}` : ''}`}
+                    >
+                      <span className="line-clamp-2 text-[11.5px] font-semibold leading-[1.3] text-[#111113]">{tituloSeguro(p.titulo)}</span>
+                      <span className="max-w-full truncate rounded-full px-2 py-[1px] text-[10px] font-bold" style={{ background: cores.bg, color: cores.fg }}>
+                        {label}
+                      </span>
+                      {verTodos && p.projetoNome && <span className="max-w-full truncate text-[10.5px] text-[#8A8A90]">{p.projetoNome}</span>}
+                    </button>
+                  );
+                })}
               </div>
             );
           })}
         </div>
+      </section>
 
-        {/* ============ SEÇÃO 1: VISÃO GERAL ============ */}
-        <section>
-          <div className="mb-1 flex items-baseline gap-2">
-            <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-              Visão geral do mês
-            </h2>
-            <span className="rounded-full bg-[var(--cal-aprovacao-soft)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--cal-aprovacao)]">
-              Seção 1
-            </span>
-          </div>
-          <p className="mb-4 max-w-prose text-[12px] leading-[1.55] text-t3">
-            Quantos posts existem no calendário e em que estágio da publicação estão. Painel que a Gestão de Projetos abre primeiro pra pegar o status do mês num relance.
-          </p>
-
-          {/* Tiles (contexto do mês) */}
-          <div className="mb-4 grid gap-3 sm:grid-cols-3">
-            <Tile cor="var(--cal-programar-soft)"     label="Programar"               valor={prontosCount} />
-            <Tile cor="var(--cal-agendado)"       label="Programados"             valor={programadosCount} />
-            <Tile cor="var(--prazo-em-dia)"       label="Publicados"              valor={publicadosCount} />
-          </div>
-
-          {/* Progress */}
-          <div className="mb-4 card p-4">
-            <div className="flex items-baseline justify-between text-[12px] text-t2">
-              <span>Progresso da publicação</span>
-              <span>
-                <b className="text-ink">{encaminhados}</b> de {total} encaminhados
-                {total > 0 && (
-                  <span className="ml-1 text-t3">
-                    · {Math.round((encaminhados / total) * 100)}%
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="mt-2 flex h-3 gap-0.5 overflow-hidden rounded-full bg-bgSoft">
-              <div style={{ width: `${barra.pub}%`, background: 'var(--prazo-em-dia)' }} />
-              <div style={{ width: `${barra.prg}%`, background: 'var(--cal-agendado)' }} />
-              <div style={{ width: `${barra.aguard}%`, background: 'var(--prazo-chegando)' }} />
-            </div>
-            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-t2">
-              <LegendaSwatch cor="var(--prazo-em-dia)" label={`Publicados ${publicadosCount}`} />
-              <LegendaSwatch cor="var(--cal-agendado)" label={`Programados ${programadosCount}`} />
-              <LegendaSwatch cor="var(--prazo-chegando)" label={`Programar ${prontosCount}`} />
-            </div>
-          </div>
-
-          {/* Calendário semanal */}
-          <div className="card p-4">
-            <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-t3">
-              {rotuloSemana(weekStart, weekEnd)} · datas de publicação
-            </h3>
-            <div className="grid grid-cols-7 gap-1">
-              {DIAS_SEMANA.map((d) => (
-                <div key={d} className="px-2 py-1 text-[10px] font-semibold text-t3">{d}</div>
-              ))}
-              {celulas.map((c) => {
-                const doDia = postsPorData.get(c.iso) ?? [];
-                const ehHoje = c.iso === hojeIso;
-                return (
-                  <div
-                    key={c.iso}
-                    className={`min-h-[420px] rounded-lg border p-1.5 ${
-                      ehHoje
-                        ? 'border-transparent bg-white ring-2 ring-inset ring-[var(--cal-agendado)]'
-                        : 'border-[rgba(21,21,33,0.06)] bg-white'
-                    }`}
-                  >
-                    <div
-                      className={`mb-1 text-[11px] font-semibold ${
-                        ehHoje ? 'text-[var(--cal-agendado)]' : 'text-t2'
-                      }`}
-                    >
-                      {c.dia}
-                      {ehHoje && <span className="ml-1 text-[9px] font-bold uppercase">hoje</span>}
-                    </div>
-                    <div className="space-y-1">
-                      {doDia.map((p) => {
-                        const b = balde(p);
-                        const cores = coresChip(p, b);
-                        const label = labelChip(p, b);
-                        return (
-                          <button
-                            type="button"
-                            key={p.id}
-                            onClick={() => setPostAberto(p)}
-                            className="block w-full rounded-md px-1.5 py-1 text-left transition hover:opacity-80"
-                            style={{ background: cores.bg, color: cores.fg }}
-                            title={`${tituloSeguro(p.titulo)} · ${label}${p.projetoNome ? ` · ${p.projetoNome}` : ''}`}
-                          >
-                            <span className="block truncate text-[10px] font-medium leading-tight">
-                              {tituloSeguro(p.titulo)}
-                            </span>
-                            <span
-                              className="mt-1 inline-block max-w-full truncate rounded-full px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-[0.06em] text-white"
-                              style={{ background: cores.fg }}
-                            >
-                              {label}
-                            </span>
-                            {p.projetoNome && (
-                              <span className="mt-0.5 block truncate text-[9px] font-medium opacity-70">
-                                {p.projetoNome}
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-t2">
-              <LegendaSwatch cor="var(--prazo-em-dia)" label="Postado" />
-              <LegendaSwatch cor="var(--cal-agendado)" label="Conferir Postagem" />
-              <LegendaSwatch cor="var(--cal-programar-soft)" label="Programar" />
-              <LegendaSwatch cor="var(--cal-aprovacao)" label="Em Aprovação" />
-              <LegendaSwatch cor="var(--prazo-atrasado)" label="Em Alteração" />
-              <LegendaSwatch cor="#7A5AA6" label="Arte" />
-              <LegendaSwatch cor="#4A6280" label="Copy / Briefing" />
-              <LegendaSwatch cor="#8A6E3E" label="Curadoria" />
-              <LegendaSwatch cor="#5A5A5A" label="Material / Info" />
-              <LegendaSwatch cor="var(--prazo-hoje)" label="Em produção (outros)" />
-            </div>
-          </div>
-        </section>
-
-        {/* ============ ÁREA DE PROGRAMAÇÃO ============ */}
-        <section>
-          <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-            <div className="flex items-baseline gap-2">
-              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                Área de programação
-              </h2>
-              <span className="rounded-full bg-[var(--cal-aprovacao-soft)] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--cal-aprovacao)]">
-                Seção 2
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMostrarComoProgramar(true)}
-              className="rounded-full border border-[rgba(21,21,33,0.13)] bg-white px-3 py-1 text-[11px] font-medium text-t2 transition hover:text-ink"
-            >
-              Como programar
-            </button>
-          </div>
-          <p className="mb-4 max-w-prose text-[12px] leading-[1.55] text-t3">
-            Posts com arte aprovada aguardando agendamento. Clique em <b className="text-t2">Programar</b> pra abrir a página de configuração (horário, plataformas, legenda).
-          </p>
-
-          {areaProgramacao.length === 0 ? (
-            <div className="card p-6 text-center text-[13px] text-t3">
-              Nenhum post pronto pra programar neste mês.
-            </div>
-          ) : (
-            <div className="card divide-y divide-[rgba(21,21,33,0.06)] p-0">
-              <div className="grid grid-cols-[80px_1fr_1.5fr_0.8fr_auto] gap-3 bg-bgSoft/50 px-4 py-2 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-t3">
-                <span>Data</span>
-                <span>Etapa</span>
-                <span>Post</span>
-                <span>Formato</span>
-                <span>Ação</span>
-              </div>
-              {areaProgramacao.map((p) => {
-                const b = balde(p);
-                const cores = coresChip(p, b);
-                const label = labelChip(p, b);
-                return (
-                  <div key={p.id} className="grid grid-cols-[80px_1fr_1.5fr_0.8fr_auto] items-center gap-3 px-4 py-3 text-center text-[13px]">
-                    <span className="font-mono font-medium text-t2">{fmtDia(p.data)}</span>
-                    <span
-                      className="max-w-full truncate justify-self-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
-                      style={{ background: cores.bg, color: cores.fg }}
-                      title={label}
-                    >
-                      {label}
-                    </span>
-                    <Link href={`/post/${p.id}`} className="min-w-0 truncate text-center font-semibold text-ink hover:text-mauve">
-                      {verTodos && p.projetoNome && (
-                        <span className="text-t3 font-normal">{p.projetoNome} · </span>
-                      )}
-                      {tituloSeguro(p.titulo)}
-                    </Link>
-                    <span className="text-t2">{FORMATO_LABELS[p.tipo] ?? 'Post'}</span>
-                    <Link
-                      href={`/programacao/${p.id}`}
-                      className="rounded-full bg-[var(--cal-aprovacao)] px-3 py-1 text-[11px] font-semibold text-white transition hover:opacity-90"
-                    >
-                      Programar →
-                    </Link>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* ============ SEÇÃO EM PRODUÇÃO ============ */}
-        {emProducao.length > 0 && (
-          <section>
-            <div className="mb-1 flex items-baseline gap-2">
-              <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                Em produção
-              </h2>
-              <span className="rounded-full bg-bgSoft px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-t3">
-                {emProducao.length}
-              </span>
-            </div>
-            <p className="mb-4 max-w-prose text-[12px] leading-[1.55] text-t3">
-              Posts do mês que ainda estão sendo produzidos (briefing, copy, curadoria, arte ou aprovação em andamento) e posts em alteração. Aparecem aqui até a arte ser aprovada e caírem em <b className="text-t2">Área de programação</b>.
-            </p>
-            <div className="card divide-y divide-[rgba(21,21,33,0.06)] p-0">
-              <div className="grid grid-cols-[80px_1fr_1.6fr_1fr] gap-3 bg-bgSoft/50 px-4 py-2 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-t3">
-                <span>Data</span>
-                <span>Etapa</span>
-                <span>Post</span>
-                <span>Formato</span>
-              </div>
-              {emProducao.map((p) => {
-                const b = balde(p);
-                const cores = coresChip(p, b);
-                const label = labelChip(p, b);
-                return (
-                <div key={p.id} className="grid grid-cols-[80px_1fr_1.6fr_1fr] items-center gap-3 px-4 py-3 text-center text-[13px]">
-                  <span className="font-mono font-medium text-t2">{fmtDia(p.data)}</span>
-                  <span
-                    className="max-w-full truncate justify-self-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]"
-                    style={{ background: cores.bg, color: cores.fg }}
-                    title={label}
-                  >
-                    {label}
-                  </span>
-                  <Link href={`/post/${p.id}`} className="min-w-0 truncate text-center font-semibold text-ink hover:text-mauve">
-                    {verTodos && p.projetoNome && (
-                      <span className="text-t3 font-normal">{p.projetoNome} · </span>
-                    )}
-                    {tituloSeguro(p.titulo)}
-                  </Link>
-                  <span className="text-t2">{FORMATO_LABELS[p.tipo] ?? 'Post'}</span>
-                </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* ============ PROGRAMADOS (visual cinza — já foi) ============ */}
-        <section className="opacity-75 transition hover:opacity-100">
-          <div className="mb-1 flex items-baseline gap-2">
-            <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-t2">Programados</h2>
-            <span className="rounded-full bg-bgSoft px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-t3">
-              histórico
-            </span>
-          </div>
-          <p className="mb-3 max-w-prose text-[11px] leading-[1.55] text-t3">
-            Já agendados, esperando a data chegar.
-          </p>
-          <PostTabelaCinza
-            posts={cats.programado}
-            vazioLabel="Nenhum post agendado neste mês."
-            acaoLabel="Reprogramar"
-            onAcao={(p) => setPostAberto(p)}
-            mostrarCliente={verTodos}
-          />
-        </section>
-
-        {/* ============ PUBLICADOS (visual cinza — já foi) ============ */}
-        <section className="opacity-75 transition hover:opacity-100">
-          <div className="mb-1 flex items-baseline gap-2">
-            <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-t2">Publicados</h2>
-            <span className="rounded-full bg-bgSoft px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-t3">
-              já foi
-            </span>
-          </div>
-          <p className="mb-3 max-w-prose text-[11px] leading-[1.55] text-t3">
-            Fechou o ciclo — alimenta a próxima <b className="text-t2">Análise de Resultados</b>.
-          </p>
-          <PostTabelaCinza
-            posts={cats.publicado}
-            vazioLabel="Nenhum post publicado neste mês ainda."
-            acaoLabel="Abrir"
-            onAcao={(p) => setPostAberto(p)}
-            mostrarCliente={verTodos}
-          />
-
-          {cats.publicado.length > 0 && encaminhados === total && total > 0 && (
-            <div
-              className="mt-4 rounded-2xl border border-dashed p-4 text-[13px] text-t2"
-              style={{ borderColor: 'var(--cal-agendado)', background: 'var(--cal-agendado-soft)' }}
-            >
-              <b className="text-ink">Encerramento do ciclo →</b> todos os posts do mês estão encaminhados. A partir daqui, os dados alimentam a <Link href="/admin/analise" className="font-semibold text-ink underline">Análise de Resultados</Link>.
-            </div>
-          )}
-        </section>
-      </main>
+      <GrupoPosts titulo="Pra programar" posts={areaProgramacao} vazio="Nenhum post pronto pra programar nesta semana." verTodos={verTodos} acao={(p) => (
+        <Link href={`/programacao/${p.id}`} className="inline-flex h-[30px] items-center rounded-full bg-[#111113] px-3.5 text-[12px] font-bold text-white hover:bg-[#2C2C30]">
+          Programar
+        </Link>
+      )} />
+      {emProducao.length > 0 && <GrupoPosts titulo="Em produção" posts={emProducao} vazio="" verTodos={verTodos} />}
+      <GrupoPosts titulo="Programados" posts={cats.programado} vazio="Nenhum post agendado nesta semana." verTodos={verTodos} fechado acao={(p) => (
+        <button type="button" onClick={() => setPostAberto(p)} className="inline-flex h-[30px] items-center rounded-full border border-[#D6D6D9] bg-white px-3.5 text-[12px] font-bold text-[#46464B] hover:bg-[#F4F4F5]">
+          Reprogramar
+        </button>
+      )} />
+      <GrupoPosts titulo="Publicados" posts={cats.publicado} vazio="Nenhum post publicado nesta semana ainda." verTodos={verTodos} fechado acao={(p) => (
+        <button type="button" onClick={() => setPostAberto(p)} className="inline-flex h-[30px] items-center rounded-full border border-[#D6D6D9] bg-white px-3.5 text-[12px] font-bold text-[#46464B] hover:bg-[#F4F4F5]">
+          Abrir
+        </button>
+      )} />
+      {cats.publicado.length > 0 && encaminhados === total && total > 0 && (
+        <p className="text-[12.5px] text-[#2E5520]">
+          ✓ Todos os posts da semana estão encaminhados. Os números entram na <Link href="/admin/analise" className="font-semibold underline">Análise</Link>.
+        </p>
+      )}
 
       {postAberto && (
         <PostModal
@@ -839,6 +602,77 @@ function PostTabela({
         </div>
       ))}
     </div>
+  );
+}
+
+/** Grupo de posts no padrão da página Tarefas: título com contador, tabela branca. */
+function GrupoPosts({
+  titulo,
+  posts,
+  vazio,
+  verTodos,
+  acao,
+  fechado = false,
+}: {
+  titulo: string;
+  posts: PostCalendario[];
+  vazio: string;
+  verTodos: boolean;
+  acao?: (p: PostCalendario) => React.ReactNode;
+  fechado?: boolean;
+}) {
+  return (
+    <details open={!fechado || undefined} className="group">
+      <summary className="mb-1.5 flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <span className="text-[10px] text-[#8A8A90] transition-transform group-open:rotate-90">▶</span>
+        <b className="text-[14.5px]">{titulo}</b>
+        <span className="text-[12.5px] text-[#8A8A90]">{posts.length}</span>
+      </summary>
+      {posts.length === 0 ? (
+        vazio ? <div className="rounded-[12px] border border-[#EDEDEF] bg-white px-5 py-6 text-center text-[13px] text-[#8A8A90]">{vazio}</div> : null
+      ) : (
+        <div className="overflow-x-auto rounded-[12px] border border-[#EDEDEF] bg-white">
+          <table className="w-full min-w-[720px] table-fixed border-collapse">
+            <thead>
+              <tr className="border-b border-[#EDEDEF] text-left text-[12px] font-semibold text-[#8A8A90]">
+                <th className="w-[96px] px-3 py-2 font-semibold">Data</th>
+                <th className="px-3 py-2 font-semibold">Post</th>
+                <th className="w-[180px] px-3 py-2 font-semibold">Etapa</th>
+                <th className="w-[110px] px-3 py-2 font-semibold">Formato</th>
+                {acao && <th className="w-[140px] px-3 py-2" />}
+              </tr>
+            </thead>
+            <tbody>
+              {posts.map((p) => {
+                const b = balde(p);
+                const cores = coresChip(p, b);
+                const label = labelChip(p, b);
+                return (
+                  <tr key={p.id} className="border-b border-[#F2F2F4] last:border-0 hover:bg-[#FAFAFA]">
+                    <td className="px-3 py-2.5">
+                      <span className="rounded-full bg-[#F4F4F5] px-2 py-[3px] text-[12px] font-bold tabular-nums text-[#46464B]">{fmtDia(p.data)}</span>
+                    </td>
+                    <td className="truncate px-3 py-2.5 text-[13.5px] font-bold text-[#111113]">
+                      <Link href={`/post/${p.id}`} className="hover:underline">
+                        {verTodos && p.projetoNome && <span className="font-normal text-[#8A8A90]">{p.projetoNome} · </span>}
+                        {tituloSeguro(p.titulo)}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <span className="inline-block max-w-full truncate rounded-full px-2.5 py-[3px] text-[11.5px] font-bold" style={{ background: cores.bg, color: cores.fg }} title={label}>
+                        {label}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-[13px] text-[#46464B]">{FORMATO_LABELS[p.tipo] ?? 'Post'}</td>
+                    {acao && <td className="px-3 py-2 text-right">{acao(p)}</td>}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </details>
   );
 }
 
