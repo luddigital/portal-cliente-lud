@@ -317,9 +317,10 @@ export function ConfigProgramacao({
   const [perfis, setPerfis] = useState<string[]>([]);
   const [novoPerfil, setNovoPerfil] = useState('');
   const [copiado, setCopiado] = useState(false);
-  const [loading, setLoading] = useState<'confirmar' | 'postado' | 'rascunho' | null>(null);
+  const [loading, setLoading] = useState<'confirmar' | 'postado' | 'rascunho' | 'publicar_agora' | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [feito, setFeito] = useState<'confirmar' | 'postado' | 'rascunho' | null>(null);
+  const [feito, setFeito] = useState<'confirmar' | 'postado' | 'rascunho' | 'publicar_agora' | null>(null);
+  const [permalink, setPermalink] = useState<string | null>(null);
   const legendaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const handle = nomeCurtoDoProjeto(projetoNome);
@@ -351,9 +352,11 @@ export function ConfigProgramacao({
     }
   }
 
-  async function submit(acao: 'confirmar' | 'postado' | 'rascunho') {
+  async function submit(acao: 'confirmar' | 'postado' | 'rascunho' | 'publicar_agora') {
+    if (acao === 'publicar_agora' && !window.confirm(`Publicar AGORA no Instagram (${destino})? Isso sobe o post de verdade, na hora — não é agendamento.`)) return;
     setLoading(acao);
     setErro(null);
+    setPermalink(null);
     try {
       const r = await fetch('/api/programar/config', {
         method: 'POST',
@@ -363,10 +366,14 @@ export function ConfigProgramacao({
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
       setFeito(acao);
-      setTimeout(() => {
-        router.push('/programacao');
-        startTransition(() => router.refresh());
-      }, 1000);
+      if (acao === 'publicar_agora') {
+        setPermalink(j.permalink ?? null); // não redireciona: deixa ver que publicou / abrir o post
+      } else {
+        setTimeout(() => {
+          router.push('/programacao');
+          startTransition(() => router.refresh());
+        }, 1000);
+      }
     } catch (e: any) {
       setErro(e?.message ?? 'erro');
     } finally {
@@ -574,6 +581,22 @@ export function ConfigProgramacao({
             </button>
             {!temIg && <span className="text-[11.5px] text-[#7E211C]">Ligue o Instagram nas plataformas pra programar.</span>}
             <span className="text-[11.5px] leading-snug text-[#636369]">O robô publica sozinho na hora marcada e marca Agendado no Notion.</span>
+            <button
+              type="button"
+              onClick={() => submit('publicar_agora')}
+              disabled={ocupado || !temIg}
+              title={!temIg ? 'Ligue o Instagram nas plataformas' : undefined}
+              className="w-full rounded-[11px] border-2 border-[#3B6789] bg-[#E6EDF2] px-4 py-2.5 text-[13px] font-extrabold text-[#1E476A] hover:bg-[#D9E6EF] disabled:opacity-40"
+            >
+              {feito === 'publicar_agora' ? '✓ Publicado agora' : loading === 'publicar_agora' ? 'Publicando…' : '⚡ Publicar agora (testar)'}
+            </button>
+            <span className="text-[11.5px] leading-snug text-[#636369]">Publica <b>na hora</b> no Instagram, sem esperar a data. Bom pra testar.</span>
+            {feito === 'publicar_agora' && (
+              <p className="rounded-[10px] bg-[#D8EDCF] px-3 py-2 text-[12.5px] font-bold text-[#2E5520]">
+                ✓ Publicado no Instagram!{' '}
+                {permalink && <a href={permalink} target="_blank" rel="noreferrer" className="underline">ver o post ↗</a>}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => submit('rascunho')} disabled={ocupado} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3.5 py-2 text-[13px] font-extrabold hover:bg-[#F4F4F5] disabled:opacity-40">
                 {feito === 'rascunho' ? '✓ Rascunho salvo' : loading === 'rascunho' ? 'Salvando…' : 'Salvar rascunho'}
