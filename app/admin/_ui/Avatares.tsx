@@ -62,9 +62,11 @@ function Circulo({ titulo, foto, texto, cor, tamanho = 28 }: { titulo: string; f
   );
 }
 
-export function AvatarProjeto({ handle, nome, foto, tamanho }: { handle: string; nome?: string | null; foto?: string | null; tamanho?: number }) {
+export function AvatarProjeto({ handle, nome, foto, tamanho, semLink }: { handle: string; nome?: string | null; foto?: string | null; tamanho?: number; semLink?: boolean }) {
   const arroba = handle.startsWith('@') ? handle : `@${handle}`;
-  return <Circulo titulo={arroba} foto={foto} texto={iniciaisDoProjeto(arroba, nome)} cor={corPastel(arroba)} tamanho={tamanho} />;
+  const c = <Circulo titulo={arroba} foto={foto} texto={iniciaisDoProjeto(arroba, nome)} cor={corPastel(arroba)} tamanho={tamanho} />;
+  // No admin o avatar do projeto leva pro projeto; na área da equipe fica só a figura.
+  return semLink ? c : <ArrobaProjeto handle={arroba} className="inline-flex shrink-0 hover:no-underline">{c}</ArrobaProjeto>;
 }
 
 export function AvatarPessoa({ nome, foto, titulo, tamanho }: { nome: string; foto?: string | null; titulo?: string; tamanho?: number }) {
@@ -160,6 +162,37 @@ export function Cadeado() {
   return (
     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-[#D6D6D9] text-[11px]" aria-label="Travada" title="Travada: o post ainda está numa etapa antes">
       🔒
+    </span>
+  );
+}
+
+/** Endereço do projeto a partir do @ (resolve na página /admin/projetos/arroba/…). */
+export const linkDoArroba = (handle: string) => `/admin/projetos/arroba/${encodeURIComponent(handle.replace(/^@/, ''))}`;
+
+/**
+ * @ do projeto clicável: leva pro projeto. Funciona até dentro de cartões e botões
+ * (não abre o popup do post junto).
+ */
+export function ArrobaProjeto({ handle, children, className }: { handle: string; children?: React.ReactNode; className?: string }) {
+  const h = handle.replace(/^@/, '');
+  if (!h || h === 'Projeto') return <span className={className}>{children ?? handle}</span>;
+  const ir = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const url = linkDoArroba(h);
+    if ((e as React.MouseEvent).metaKey || (e as React.MouseEvent).ctrlKey) window.open(url, '_blank');
+    else window.location.assign(url);
+  };
+  return (
+    <span
+      role="link"
+      tabIndex={0}
+      title={`Abrir o projeto @${h}`}
+      onClick={ir}
+      onKeyDown={(e) => e.key === 'Enter' && ir(e)}
+      className={`cursor-pointer hover:underline ${className ?? ''}`}
+    >
+      {children ?? `@${h}`}
     </span>
   );
 }

@@ -1,4 +1,5 @@
 'use client';
+import { ArrobaProjeto } from './Avatares';
 
 import { useEffect, useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -130,7 +131,7 @@ export function SemanaArrastavel({
                       <span className="flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-full bg-[#111113] text-[8px] font-extrabold text-white">
                         {p.handle.replace(/^@/, '').charAt(0).toUpperCase()}
                       </span>
-                      <span className="truncate text-[10.5px] font-semibold">{p.handle}</span>
+                      <ArrobaProjeto handle={p.handle} className="truncate text-[10.5px] font-semibold" />
                     </span>
                   </LinkPrevia>
                   {!p.postado && (

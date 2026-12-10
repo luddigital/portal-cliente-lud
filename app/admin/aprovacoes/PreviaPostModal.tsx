@@ -1,6 +1,7 @@
 'use client';
 import { avisarPostMudou } from '../_ui/postMudou';
 import { FormatoEditavel } from './FormatoEditavel';
+import { ArrobaProjeto } from '../_ui/Avatares';
 import { ComentariosLud } from '@/app/post/[id]/ComentariosLud';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -1323,7 +1324,7 @@ export function PreviaPostModal({
               {preview?.projetoNome && (
                 <div className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-[#46464B]">
                   {handle && handle !== 'Projeto' && <AvatarProjeto handle={handle} nome={preview.projetoNome} tamanho={20} />}
-                  <span className="truncate">{handle !== 'Projeto' ? handle : preview.projetoNome}</span>
+                  {handle && handle !== 'Projeto' ? <ArrobaProjeto handle={handle} className="truncate" /> : <span className="truncate">{preview.projetoNome}</span>}
                 </div>
               )}
               {/* Título com a etapa do lado */}

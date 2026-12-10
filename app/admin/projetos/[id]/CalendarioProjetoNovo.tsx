@@ -14,6 +14,7 @@ import type { PostCalendario } from '@/lib/notion';
 import { PreviaPostModal } from '../../aprovacoes/PreviaPostModal';
 import { ST, Tag, Vazio, type St } from '../../_ui/lud';
 import { statusDoPost } from './statusPost';
+import { NovoPost } from './NovoPost';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
@@ -49,6 +50,8 @@ export function CalendarioProjetoNovo({
   const [erro, setErro] = useState(false);
   const [previa, setPrevia] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
+  // Dia do post novo (abre a caixinha de criar).
+  const [novoEm, setNovoEm] = useState<string | null>(null);
   // Atualizou a página: o servidor já abre no ?mes= da URL; a visão (mês/semana/lista) volta daqui.
   useEffect(() => {
     const v0 = lerDaUrl('vis') as Visao | null;
@@ -156,6 +159,13 @@ export function CalendarioProjetoNovo({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* Sempre a visão do mês (pedido da Luiza): sem Semana/Lista. */}
+          <button
+            type="button"
+            onClick={() => setNovoEm(hojeIso.slice(0, 7) === chaveMes(atual.ano, atual.mes) ? hojeIso : `${chaveMes(atual.ano, atual.mes)}-01`)}
+            className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-extrabold hover:bg-[#F4F4F5]"
+          >
+            + Novo post
+          </button>
           <Link href={`/admin/projetos/${projetoId}/calendario-workspace`} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-extrabold hover:bg-[#F4F4F5]">
             + Criar calendário
           </Link>
@@ -172,9 +182,12 @@ export function CalendarioProjetoNovo({
               const lista = doDia(d);
               return (
                 <div key={d} className={`flex min-h-[150px] min-w-0 flex-col gap-1.5 rounded-[14px] border-2 p-2 ${ehHoje ? 'border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
-                  <div className="flex justify-between">
+                  <div className="group/dia flex items-center justify-between">
                     <span className={`text-[12px] font-extrabold ${ehHoje ? 'text-[#111113]' : 'text-[#636369]'}`}>{ehHoje ? 'HOJE' : DIAS[k]}</span>
-                    <b className="text-[16px]">{Number(d.slice(8))}</b>
+                    <span className="flex items-center gap-1">
+                      <button type="button" onClick={() => setNovoEm(d)} title="Novo post neste dia" className="flex h-6 w-6 items-center justify-center rounded-full text-[15px] font-bold text-[#8A8A90] hover:bg-[#E9E9EB] hover:text-[#111113]">+</button>
+                      <b className="text-[16px]">{Number(d.slice(8))}</b>
+                    </span>
                   </div>
                   {lista.length === 0 && <span className="text-[11.5px] text-[#8A8A90]">sem post</span>}
                   {lista.map((p) => (
@@ -200,8 +213,18 @@ export function CalendarioProjetoNovo({
                 const ehHoje = d === hojeIso;
                 const lista = doDia(d);
                 return (
-                  <div key={d} className={`flex min-h-[104px] min-w-0 flex-col gap-1 rounded-[10px] border p-1.5 ${ehHoje ? 'border-2 border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
-                    <b className="text-[12px]">{i + 1}{ehHoje && ' · HOJE'}</b>
+                  <div key={d} className={`group/dia flex min-h-[104px] min-w-0 flex-col gap-1 rounded-[10px] border p-1.5 ${ehHoje ? 'border-2 border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
+                    <div className="flex items-center justify-between">
+                      <b className="text-[12px]">{i + 1}{ehHoje && ' · HOJE'}</b>
+                      <button
+                        type="button"
+                        onClick={() => setNovoEm(d)}
+                        title="Novo post neste dia"
+                        className="flex h-6 w-6 items-center justify-center rounded-full text-[15px] font-bold text-[#8A8A90] opacity-0 transition hover:bg-[#E9E9EB] hover:text-[#111113] focus:opacity-100 group-hover/dia:opacity-100"
+                      >
+                        +
+                      </button>
+                    </div>
                     {lista.map((p) => (
                       <Chip key={p.id} p={p} />
                     ))}
@@ -242,6 +265,19 @@ export function CalendarioProjetoNovo({
         ))}
       </div>
       {previa && <PreviaPostModal postId={previa} fechar={() => setPrevia(null)} />}
+      {novoEm && (
+        <NovoPost
+          projetoId={projetoId}
+          data={novoEm}
+          fechar={() => setNovoEm(null)}
+          criado={(id) => {
+            setNovoEm(null);
+            setPorMes({});
+            setVersao((v) => v + 1);
+            if (id) setPrevia(id);
+          }}
+        />
+      )}
     </section>
   );
 }

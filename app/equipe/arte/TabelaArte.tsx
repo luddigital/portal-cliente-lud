@@ -59,7 +59,7 @@ export function TabelaArte({ blocos, hoje, vazio = 'Nada por aqui. 🎉' }: { bl
         b.cliente ? (
           <div key={b.id} className="mt-3 flex items-center gap-2 border-t border-[#EDEDEF] pt-5 first:mt-0 first:border-0 first:pt-0">
             <b className="flex items-center gap-2.5 text-[18px] tracking-[-0.01em]">
-              <AvatarProjeto handle={b.cliente.handle} nome={b.cliente.nome} foto={b.cliente.foto} />
+              <AvatarProjeto handle={b.cliente.handle} nome={b.cliente.nome} foto={b.cliente.foto} semLink />
               {b.cliente.handle.startsWith('@') ? b.cliente.handle : `@${b.cliente.handle}`}
             </b>
             <span className="text-[13px] text-[#A1A1A8]">{b.linhas.length}</span>
@@ -113,7 +113,7 @@ export function TabelaArte({ blocos, hoje, vazio = 'Nada por aqui. 🎉' }: { bl
                           </td>
                           <td className="px-3 py-2.5">
                             <span className="flex justify-center">
-                              <AvatarProjeto handle={l.handle} nome={l.projetoNome} foto={l.foto} />
+                              <AvatarProjeto handle={l.handle} nome={l.projetoNome} foto={l.foto} semLink />
                             </span>
                           </td>
                           <td className="px-3 py-2.5">
