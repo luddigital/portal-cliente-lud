@@ -133,13 +133,146 @@ function linhasVisiveis(s: Secao): Secao['linhas'] {
 }
 
 /** Seção do Notion sem moldura (a prévia é uma leitura só, separada por linhas finas). */
-function SecaoPlana({ s, id }: { s: Secao; id: string }) {
+/** Título do post: clica pra editar, Enter salva, Esc cancela. */
+function TituloEditavel({ postId, titulo, className, aoSalvar }: { postId: string; titulo: string; className: string; aoSalvar: (t: string) => void }) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState(titulo);
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => {
+    if (!editando) setValor(titulo);
+  }, [titulo, editando]);
+  async function salvar() {
+    const t = valor.trim();
+    if (!t || t === titulo) return setEditando(false);
+    setSalvando(true);
+    try {
+      const r = await fetch(`/api/admin/post/${postId}/texto`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ campo: 'titulo', texto: t }) });
+      if (r.ok) aoSalvar(t);
+    } finally {
+      setSalvando(false);
+      setEditando(false);
+    }
+  }
+  if (editando)
+    return (
+      <input
+        value={valor}
+        autoFocus
+        disabled={salvando}
+        onChange={(e) => setValor(e.target.value)}
+        onBlur={salvar}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') salvar();
+          if (e.key === 'Escape') setEditando(false);
+        }}
+        className={`${className} min-w-[280px] rounded-[8px] border border-[#D6D6D9] bg-white px-2 py-0.5 outline-none focus:border-[#111113]`}
+      />
+    );
+  return (
+    <button type="button" onClick={() => setEditando(true)} title="Clique pra editar o título" className={`${className} rounded-[8px] px-1 -mx-1 text-left hover:bg-[#F4F4F5]`}>
+      {titulo}
+    </button>
+  );
+}
+/** Qual campo da página é essa seção (pra editar pelo popup). */
+function campoDaSecao(titulo: string): string | null {
+  const t = titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  if (/^ideia do post/.test(t)) return 'ideia';
+  if (/^por que acreditamos/.test(t)) return 'porque';
+  if (/^briefing do post/.test(t)) return 'briefing';
+  if (/^informacoes que/.test(t)) return 'info';
+  if (/^materiais que/.test(t)) return 'mat';
+  if (/^referencias/.test(t)) return 'refs';
+  if (/^texto (para|pra) grava/.test(t)) return 'voice';
+  if (/^legenda$/.test(t)) return 'legenda';
+  if (/^(roteiro do reel|roteiro|copy para (o )?carrossel|copy do carrossel|copy)$/.test(t)) return 'copy';
+  return null;
+}
+/** Texto da seção pra caixa de edição (listas viram "- item"). */
+function textoDaSecao(s: Secao): string {
+  let n = 0;
+  return s.linhas
+    .map((l) => {
+      if (l.tipo === 'ol') return `${++n}. ${l.texto}`;
+      n = 0;
+      if (l.tipo === 'li') return `- ${l.texto}`;
+      if (l.tipo === 'arq') return l.url ?? l.texto;
+      return l.texto;
+    })
+    .join('\n');
+}
+function SecaoPlana({ s, id, postId }: { s: Secao; id: string; postId?: string }) {
+  const campo = campoDaSecao(s.titulo);
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  if (!postId || !campo) return <SecaoPlanaLeitura s={s} id={id} />;
+  async function salvar() {
+    setSalvando(true);
+    setErro(null);
+    try {
+      const r = await fetch(`/api/admin/post/${postId}/texto`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ campo, texto }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error ?? 'Não consegui salvar.');
+      setEditando(false);
+      window.dispatchEvent(new CustomEvent('lud:dados-mudaram', { detail: { postId } }));
+      avisarPostMudou(postId!);
+    } catch (e: any) {
+      setErro(e?.message ?? 'Não consegui salvar.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+  if (editando)
+    return (
+      <section id={id} className="flex scroll-mt-4 flex-col gap-2.5 border-t border-[#F0F0F2] py-6 first:border-0 first:pt-0">
+        <TituloSecao titulo={s.titulo} />
+        <textarea
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          autoFocus
+          rows={Math.min(24, Math.max(5, texto.split('\n').length + 2))}
+          className="w-full rounded-[12px] border border-[#D6D6D9] bg-white px-3.5 py-3 text-[13.5px] leading-[1.55] text-[#111113] outline-none focus:border-[#111113]"
+        />
+        <div className="flex items-center justify-end gap-2">
+          {erro && <span className="mr-auto text-[12px] text-[#B42318]">{erro}</span>}
+          <button type="button" onClick={() => setEditando(false)} className="rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold text-[#636369] hover:bg-[#F4F4F5]">
+            Cancelar
+          </button>
+          <button type="button" disabled={salvando} onClick={salvar} className="rounded-full bg-[#111113] px-4 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-50">
+            {salvando ? 'Salvando…' : 'Salvar'}
+          </button>
+        </div>
+      </section>
+    );
+  return (
+    <div className="group/sec relative">
+      <button
+        type="button"
+        onClick={() => {
+          setTexto(textoDaSecao(s));
+          setEditando(true);
+        }}
+        className="absolute right-0 top-5 z-[1] rounded-full border border-[#E2E2E5] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#636369] opacity-0 transition hover:bg-[#F4F4F5] hover:text-[#111113] focus:opacity-100 group-hover/sec:opacity-100 group-first/sec:top-0"
+      >
+        ✎ Editar
+      </button>
+      <SecaoPlanaLeitura s={s} id={id} />
+    </div>
+  );
+}
+function SecaoPlanaLeitura({ s, id }: { s: Secao; id: string }) {
   const linhas = linhasVisiveis(s);
   if (!linhas.length)
     return (
       <section id={id} className="flex scroll-mt-4 flex-col gap-3 border-t border-[#F0F0F2] py-6 first:border-0 first:pt-0">
         <TituloSecao titulo={s.titulo} />
-        <div className="rounded-[12px] border border-dashed border-[#E2E2E5] px-4 py-4 text-[13px] text-[#8A8A90]">Ainda não preenchido no Notion.</div>
+        <div className="rounded-[12px] border border-dashed border-[#E2E2E5] px-4 py-4 text-[13px] text-[#8A8A90]">Ainda não preenchido.</div>
       </section>
     );
   // Informações: cada pergunta num cartão numerado.
@@ -1195,7 +1328,20 @@ export function PreviaPostModal({
               )}
               {/* Título com a etapa do lado */}
               <div className="mt-0.5 flex min-w-0 items-center gap-3">
-                <div className={`truncate font-extrabold tracking-[-0.01em] text-[#111113] ${pagina ? 'text-[24px]' : 'text-[19px]'}`}>{preview?.titulo ?? 'Carregando…'}</div>
+                {preview && preview.demanda !== undefined ? (
+                  <TituloEditavel
+                    postId={postId}
+                    titulo={preview.titulo}
+                    className={`truncate font-extrabold tracking-[-0.01em] text-[#111113] ${pagina ? 'text-[24px]' : 'text-[19px]'}`}
+                    aoSalvar={(t) => {
+                      houveMutacao.current = true;
+                      setPreview((p) => (p ? { ...p, titulo: t } : p));
+                      avisarPostMudou(postId);
+                    }}
+                  />
+                ) : (
+                  <div className={`truncate font-extrabold tracking-[-0.01em] text-[#111113] ${pagina ? 'text-[24px]' : 'text-[19px]'}`}>{preview?.titulo ?? 'Carregando…'}</div>
+                )}
                 {preview &&
                   (() => {
                     // Status do post (o mesmo do calendário): a etapa aberta agora; sem etapa aberta, o status do Notion.
@@ -1249,6 +1395,17 @@ export function PreviaPostModal({
                   </div>
                 )}
               </span>
+            )}
+            {preview && preview.demanda !== undefined && (
+              <a
+                href={`https://claude.ai/artifact/GicKER7PEe8jnu9MaBbXo9#cli=${encodeURIComponent((handle ?? '').replace(/^@/, ''))}&post=${postId.replace(/-/g, '')}`}
+                target="_blank"
+                rel="noreferrer"
+                title="Abre este post na Produção de pauta"
+                className="inline-flex h-10 items-center gap-1.5 rounded-[12px] border border-[#D6D6D9] bg-white px-3.5 text-[13px] font-extrabold text-[#111113] hover:bg-[#F4F4F5]"
+              >
+                ✍️ <span className="hidden sm:inline">Produção</span>
+              </a>
             )}
             {!pagina && (
               <>
@@ -1628,7 +1785,7 @@ export function PreviaPostModal({
                               drive={aprovandoMateriais && temArquivoDeMaterial ? [] : temArquivoDeMaterial ? preview.materiais! : sec.linhas.some((l) => /aba post|j[áa] envi/i.test(l.texto)) ? preview.arquivos : []}
                             />
                           ) : (
-                            <SecaoPlana key={k} s={sec} id={idSec(k)} />
+                            <SecaoPlana key={k} s={sec} id={idSec(k)} postId={preview.demanda !== undefined ? postId : undefined} />
                           ),
                         )}
                       </div>
