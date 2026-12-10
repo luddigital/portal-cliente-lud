@@ -3105,7 +3105,9 @@ export async function listPostsNoIntervalo(
   onOrAfter: string,
   onOrBefore: string,
 ): Promise<PostCalendario[]> {
-  return mesclarComPortal(await _listPostsNoIntervaloCached(onOrAfter, onOrBefore), {
+  // Acabou de mexer (concluiu no popup, mudou prazo…): lê direto, sem a cópia guardada.
+  const base = acabouDeMudar() ? await listPostsNoIntervaloUncached(onOrAfter, onOrBefore) : await _listPostsNoIntervaloCached(onOrAfter, onOrBefore);
+  return mesclarComPortal(base, {
     inicio: onOrAfter.slice(0, 10),
     fim: onOrBefore.slice(0, 10),
   });

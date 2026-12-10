@@ -48,16 +48,25 @@ export function CalendarioSemanaHome({ inicial }: { inicial: SemanaHome }) {
     let t: ReturnType<typeof setTimeout> | undefined;
     function aoConcluir() {
       clearTimeout(t);
-      t = setTimeout(() => {
+      // Relê logo e mais uma vez depois (caso a etapa demore a virar).
+      const reler = () => {
         const n = semanaRef.current;
-        cache.current.delete(n);
+        cache.current = new Map();
         buscar(n).then((s) => semanaRef.current === n && setSemana(s)).catch(() => {});
-      }, 4000);
+      };
+      t = setTimeout(() => {
+        reler();
+        t = setTimeout(reler, 4000);
+      }, 600);
     }
     window.addEventListener('lud:tarefa-concluida', aoConcluir);
+    window.addEventListener('lud:post-mudou', aoConcluir);
+    window.addEventListener('lud:dados-mudaram', aoConcluir);
     return () => {
       clearTimeout(t);
       window.removeEventListener('lud:tarefa-concluida', aoConcluir);
+      window.removeEventListener('lud:post-mudou', aoConcluir);
+      window.removeEventListener('lud:dados-mudaram', aoConcluir);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

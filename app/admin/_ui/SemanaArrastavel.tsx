@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, startTransition } from 'react';
+import { useEffect, useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { LinkPrevia } from '../_components/LinkPrevia';
 
@@ -33,6 +33,8 @@ export function SemanaArrastavel({
 }) {
   const router = useRouter();
   const [posts, setPosts] = useState(postsIniciais);
+  // Chegou a semana relida (ex.: concluiu algo no popup): mostra a etapa nova na hora.
+  useEffect(() => setPosts(postsIniciais), [postsIniciais]);
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [alvo, setAlvo] = useState<string | null>(null);
   const [salvando, setSalvando] = useState<Set<string>>(new Set());
