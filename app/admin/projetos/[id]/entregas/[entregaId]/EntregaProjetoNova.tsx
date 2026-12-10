@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -144,7 +146,7 @@ export function EntregaProjetoNova({
   const [envio, setEnvio] = useState<{ grupo: GrupoEntrega; separado: boolean } | null>(null);
   const [mensagemItens, setMensagemItens] = useState<ItemEntrega[] | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [aba, setAba] = useState<Aba>('todas');
+  const [aba, setAba] = useEstadoNaUrl<Aba>('semanas', 'todas', ['todas', 'atrasadas', 'esta', 'proxima']);
   const [verFeitos, setVerFeitos] = useState(false);
   // O que sai agora muda na tela sem recarregar.
   const [enviadosAgora, setEnviadosAgora] = useState<Record<string, string>>({});

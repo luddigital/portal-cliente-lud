@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { rotas } from '@/lib/rotas';
@@ -775,11 +777,11 @@ export function EntregaPorCliente({
       }
     return [...set].sort();
   }, [grupos]);
-  const [semana, setSemana] = useState<string>(() =>
-    semanas.includes(semanaAtual)
-      ? semanaAtual
-      : semanas.find((k) => k !== 'sem-data' && k > semanaAtual) ?? semanas[semanas.length - 1] ?? '',
-  );
+  const semanaPadrao = semanas.includes(semanaAtual)
+    ? semanaAtual
+    : semanas.find((k) => k !== 'sem-data' && k > semanaAtual) ?? semanas[semanas.length - 1] ?? '';
+  // Semana escolhida fica na URL (?semana=…): recarregar mantém a mesma semana.
+  const [semana, setSemana] = useEstadoNaUrl<string>('semana', semanaPadrao, semanas);
   const daSemana = (filtro: (i: ItemEntrega) => boolean) =>
     grupos
       .map((g) => ({ ...g, itens: g.itens.filter((i) => abaDoItem(i) === semana && filtro(i)) }))

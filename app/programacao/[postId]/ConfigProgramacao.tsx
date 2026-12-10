@@ -181,16 +181,17 @@ async function capturarQuadros(url: string, n: number): Promise<string[]> {
 
 function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
   const video = arquivos.find(ehVideo) ?? null;
+  const capaArquivo = arquivos.find(ehImagem) ?? null; // o jpg de capa solto na pasta
   const [quadros, setQuadros] = useState<string[]>([]);
   const [lendo, setLendo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [capa, setCapa] = useState<string | null>(null);
+  const [capa, setCapa] = useState<string | null>(capaArquivo ? src(capaArquivo) : null);
   const [posY, setPosY] = useState(50);
   const [noFeed, setNoFeed] = useState(true);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (!video) return;
+    if (!video || capaArquivo) return; // tem jpg de capa na pasta? não precisa extrair quadros
     let cancelado = false;
     setLendo(true);
     setErro(null);
@@ -205,7 +206,7 @@ function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
     return () => {
       cancelado = true;
     };
-  }, [video?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [video?.id, capaArquivo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function subir(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -223,24 +224,30 @@ function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
       </div>
       <div className="flex min-w-0 flex-col gap-3">
         <b className="text-[14px]">Capa do Reels</b>
-        <span className="text-[12px] text-[#636369]">Escolha um quadro do vídeo ou suba uma imagem.</span>
-        <div className="grid grid-cols-6 gap-1.5">
-          {lendo && quadros.length === 0
-            ? Array.from({ length: 6 }).map((_, k) => <span key={k} className="aspect-[9/16] animate-pulse rounded-[8px] bg-[#F1F1F2]" />)
-            : quadros.map((q, k) => (
-                <button key={k} type="button" onClick={() => setCapa(q)} className={`aspect-[9/16] overflow-hidden rounded-[8px] border-2 ${capa === q ? 'border-[#111113]' : 'border-transparent'}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={q} alt={`Quadro ${k + 1}`} className="h-full w-full object-cover" />
-                </button>
-              ))}
-        </div>
-        {erro && <span className="text-[12px] text-[#7E211C]">{erro}</span>}
-        <div>
-          <input ref={inputRef} type="file" accept="image/*" onChange={subir} className="hidden" />
-          <button type="button" onClick={() => inputRef.current?.click()} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-extrabold hover:bg-[#F4F4F5]">
-            Subir imagem
-          </button>
-        </div>
+        {capaArquivo ? (
+          <span className="text-[12px] text-[#636369]">Essa é a capa que está na pasta do post — é ela que sobe pro Instagram.</span>
+        ) : (
+          <>
+            <span className="text-[12px] text-[#636369]">Não achei um jpg de capa na pasta. Escolha um quadro do vídeo ou suba uma imagem.</span>
+            <div className="grid grid-cols-6 gap-1.5">
+              {lendo && quadros.length === 0
+                ? Array.from({ length: 6 }).map((_, k) => <span key={k} className="aspect-[9/16] animate-pulse rounded-[8px] bg-[#F1F1F2]" />)
+                : quadros.map((q, k) => (
+                    <button key={k} type="button" onClick={() => setCapa(q)} className={`aspect-[9/16] overflow-hidden rounded-[8px] border-2 ${capa === q ? 'border-[#111113]' : 'border-transparent'}`}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={q} alt={`Quadro ${k + 1}`} className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+            </div>
+            {erro && <span className="text-[12px] text-[#7E211C]">{erro}</span>}
+            <div>
+              <input ref={inputRef} type="file" accept="image/*" onChange={subir} className="hidden" />
+              <button type="button" onClick={() => inputRef.current?.click()} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-extrabold hover:bg-[#F4F4F5]">
+                Subir imagem
+              </button>
+            </div>
+          </>
+        )}
         {capa && (
           <div className="flex items-start gap-3">
             <div className="aspect-[4/5] w-[120px] shrink-0 overflow-hidden rounded-[10px] bg-[#F4F4F5]">
@@ -257,7 +264,11 @@ function PreviaReels({ arquivos }: { arquivos: PreviewArquivo[] }) {
             </div>
           </div>
         )}
-        <AvisoNaoEnviado>Capa, corte e “mostrar no feed” ainda não são enviados pro Instagram. O Reels sobe com a capa padrão; troque a capa no app depois de publicar.</AvisoNaoEnviado>
+        {capaArquivo ? (
+          <AvisoNaoEnviado>A capa (o jpg da pasta) já sobe pro Instagram junto com o Reels. O corte 4:5 e o “mostrar no feed” ainda são ajustes manuais no app depois de publicar.</AvisoNaoEnviado>
+        ) : (
+          <AvisoNaoEnviado>Sem um jpg de capa na pasta, o Instagram usa um quadro padrão do vídeo. Pra escolher a capa, coloque um jpg na pasta do Drive do post.</AvisoNaoEnviado>
+        )}
       </div>
     </div>
   );
@@ -306,9 +317,10 @@ export function ConfigProgramacao({
   const [perfis, setPerfis] = useState<string[]>([]);
   const [novoPerfil, setNovoPerfil] = useState('');
   const [copiado, setCopiado] = useState(false);
-  const [loading, setLoading] = useState<'confirmar' | 'postado' | 'rascunho' | null>(null);
+  const [loading, setLoading] = useState<'confirmar' | 'postado' | 'rascunho' | 'publicar_agora' | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const [feito, setFeito] = useState<'confirmar' | 'postado' | 'rascunho' | null>(null);
+  const [feito, setFeito] = useState<'confirmar' | 'postado' | 'rascunho' | 'publicar_agora' | null>(null);
+  const [permalink, setPermalink] = useState<string | null>(null);
   const legendaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const handle = nomeCurtoDoProjeto(projetoNome);
@@ -340,9 +352,11 @@ export function ConfigProgramacao({
     }
   }
 
-  async function submit(acao: 'confirmar' | 'postado' | 'rascunho') {
+  async function submit(acao: 'confirmar' | 'postado' | 'rascunho' | 'publicar_agora') {
+    if (acao === 'publicar_agora' && !window.confirm(`Publicar AGORA no Instagram (${destino})? Isso sobe o post de verdade, na hora — não é agendamento.`)) return;
     setLoading(acao);
     setErro(null);
+    setPermalink(null);
     try {
       const r = await fetch('/api/programar/config', {
         method: 'POST',
@@ -352,10 +366,14 @@ export function ConfigProgramacao({
       const j = await r.json();
       if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
       setFeito(acao);
-      setTimeout(() => {
-        router.push('/programacao');
-        startTransition(() => router.refresh());
-      }, 1000);
+      if (acao === 'publicar_agora') {
+        setPermalink(j.permalink ?? null); // não redireciona: deixa ver que publicou / abrir o post
+      } else {
+        setTimeout(() => {
+          router.push('/programacao');
+          startTransition(() => router.refresh());
+        }, 1000);
+      }
     } catch (e: any) {
       setErro(e?.message ?? 'erro');
     } finally {
@@ -563,6 +581,22 @@ export function ConfigProgramacao({
             </button>
             {!temIg && <span className="text-[11.5px] text-[#7E211C]">Ligue o Instagram nas plataformas pra programar.</span>}
             <span className="text-[11.5px] leading-snug text-[#636369]">O robô publica sozinho na hora marcada e marca Agendado no Notion.</span>
+            <button
+              type="button"
+              onClick={() => submit('publicar_agora')}
+              disabled={ocupado || !temIg}
+              title={!temIg ? 'Ligue o Instagram nas plataformas' : undefined}
+              className="w-full rounded-[11px] border-2 border-[#3B6789] bg-[#E6EDF2] px-4 py-2.5 text-[13px] font-extrabold text-[#1E476A] hover:bg-[#D9E6EF] disabled:opacity-40"
+            >
+              {feito === 'publicar_agora' ? '✓ Publicado agora' : loading === 'publicar_agora' ? 'Publicando…' : '⚡ Publicar agora (testar)'}
+            </button>
+            <span className="text-[11.5px] leading-snug text-[#636369]">Publica <b>na hora</b> no Instagram, sem esperar a data. Bom pra testar.</span>
+            {feito === 'publicar_agora' && (
+              <p className="rounded-[10px] bg-[#D8EDCF] px-3 py-2 text-[12.5px] font-bold text-[#2E5520]">
+                ✓ Publicado no Instagram!{' '}
+                {permalink && <a href={permalink} target="_blank" rel="noreferrer" className="underline">ver o post ↗</a>}
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => submit('rascunho')} disabled={ocupado} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3.5 py-2 text-[13px] font-extrabold hover:bg-[#F4F4F5] disabled:opacity-40">
                 {feito === 'rascunho' ? '✓ Rascunho salvo' : loading === 'rascunho' ? 'Salvando…' : 'Salvar rascunho'}

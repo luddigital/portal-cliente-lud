@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useEffect, useState } from 'react';
 import { CalendarMes } from './CalendarMes';
 import type { PostCalendario } from '@/lib/notion';
@@ -35,7 +37,11 @@ export function CalendarNavigator({
   /** Se vier, força o calendar a buscar posts desses projetos (não da session). */
   projetoIdsOverride?: string[];
 }) {
-  const [offset, setOffset] = useState(0); // 0 = atual, +1 = próximo, etc.
+  // 0 = atual, +1 = próximo, etc. Fica na URL (?mesCal=1) pra recarregar no mesmo mês.
+  const [offsetUrl, setOffsetUrl] = useEstadoNaUrl<string>('mesCal', '0');
+  const offset = Math.max(0, Math.min(totalMesesAFrente, Number(offsetUrl) || 0));
+  const setOffset = (v: number | ((o: number) => number)) =>
+    setOffsetUrl(String(typeof v === 'function' ? v(offset) : v));
   const [cache, setCache] = useState<Record<string, MesCache>>({
     [`${mesInicial.year}-${mesInicial.month}`]: mesInicial,
   });

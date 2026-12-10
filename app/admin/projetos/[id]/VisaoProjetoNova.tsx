@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 /**
  * Parte interativa da aba geral do projeto (proposta NOVA): "hoje no
  * projeto" compacto, entregas pendentes em cards coloridos e a lista de
@@ -98,8 +100,8 @@ export function VisaoProjetoNova({
   const [concluindo, setConcluindo] = useState<Set<string>>(new Set());
   const [feitas, setFeitas] = useState<Map<string, TarefaDoProjeto>>(new Map());
   const [erroTarefa, setErroTarefa] = useState<string | null>(null);
-  const [abaHoje, setAbaHoje] = useState<'hoje' | 'atr'>('hoje');
-  const [pessoa, setPessoa] = useState<string>('');
+  const [abaHoje, setAbaHoje] = useEstadoNaUrl('hoje', 'hoje', ['hoje', 'atr'] as const);
+  const [pessoa, setPessoa] = useEstadoNaUrl<string>('pessoa', '');
   const [verMais, setVerMais] = useState(false);
 
   useEffect(() => {

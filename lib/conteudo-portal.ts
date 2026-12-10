@@ -76,6 +76,8 @@ export type PostPortal = {
   arteLinks: Link[];
   materiaisLinks: Link[];
   status: string;
+  /** Página da cópia (Notion) que é o mesmo post, quando existe. */
+  notionId: string | null;
   criadoEm: string;
   atualizadoEm: string;
 };
@@ -115,9 +117,46 @@ const linhaParaPost = (r: any): PostPortal => ({
   arteLinks: Array.isArray(r.arte_links) ? r.arte_links : [],
   materiaisLinks: Array.isArray(r.materiais_links) ? r.materiais_links : [],
   status: r.status,
+  notionId: r.notion_id ?? null,
   criadoEm: r.criado_em,
   atualizadoEm: r.atualizado_em,
 });
+
+const comTracosUuid = (h: string) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+
+/**
+ * Id da página da cópia que corresponde a uma linha do portal: `lud_<32 hex>` aponta
+ * pra página `<32 hex>`; senão vale o `notion_id`. Null quando não há como saber.
+ */
+export function paginaCandidataDoPost(p: { id: string; notionId?: string | null }): string | null {
+  const m = p.id.match(/^lud_([0-9a-f]{32})$/i);
+  if (m) return comTracosUuid(m[1].toLowerCase());
+  const n = String(p.notionId ?? '').replace(/-/g, '').toLowerCase();
+  return /^[0-9a-f]{32}$/.test(n) ? comTracosUuid(n) : null;
+}
+
+/**
+ * A página é o post (decisão 09/12/2026): devolve, pra cada linha `lud_` que tem página
+ * na cópia, o id dessa página. Linhas sem página ficam de fora do mapa.
+ */
+export async function paginasDosPostsDoPortal(posts: { id: string; notionId?: string | null }[]): Promise<Map<string, string>> {
+  const cand = new Map<string, string>();
+  for (const p of posts) {
+    const pg = paginaCandidataDoPost(p);
+    if (pg) cand.set(p.id, pg);
+  }
+  const out = new Map<string, string>();
+  if (cand.size === 0) return out;
+  const sb = await supabaseAdmin();
+  const ids = [...new Set(cand.values())];
+  const existem = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await sb.from('notion_espelho').select('id').eq('base', 'posts').eq('arquivado', false).in('id', ids.slice(i, i + 200));
+    for (const r of data ?? []) existem.add(String((r as any).id));
+  }
+  for (const [postId, pg] of cand) if (existem.has(pg)) out.set(postId, pg);
+  return out;
+}
 
 const linhaParaTarefa = (r: any): TarefaPortal => ({
   id: r.id,

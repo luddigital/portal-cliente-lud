@@ -3,11 +3,12 @@ import { signMagicToken } from '@/lib/auth';
 import { sendMagicLink } from '@/lib/mail';
 import { findProjetosByEmail, getColaboradorByEmail } from '@/lib/notion';
 import { env } from '@/lib/env';
+import { destinoSeguro } from '@/lib/destino-seguro';
 
 export const runtime = 'nodejs';
 
 export async function POST(req: Request) {
-  const { email } = (await req.json()) as { email?: string };
+  const { email, next } = (await req.json()) as { email?: string; next?: string | null };
   if (!email || !email.includes('@')) {
     return NextResponse.json({ error: 'Email inválido' }, { status: 400 });
   }
@@ -28,7 +29,10 @@ export async function POST(req: Request) {
   }
 
   const token = await signMagicToken(email);
-  const url = `${env.app.url}/api/auth/verify?token=${encodeURIComponent(token)}`;
+  const destino = destinoSeguro(next);
+  const url = `${env.app.url}/api/auth/verify?token=${encodeURIComponent(token)}${
+    destino ? `&next=${encodeURIComponent(destino)}` : ''
+  }`;
   await sendMagicLink(email, url);
 
   return NextResponse.json({ ok: true });

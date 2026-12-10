@@ -78,11 +78,13 @@ async function criarContainer(igUserId: string, params: Record<string, string>):
 /** Espera o container ficar FINISHED. Vídeo demora — por isso os parâmetros. */
 async function esperarPronto(creationId: string, tentativas: number, intervaloMs: number): Promise<void> {
   for (let i = 0; i < tentativas; i++) {
-    const st = await graphGet(creationId, 'status_code', 'status');
+    // `status` traz o motivo detalhado da Meta quando dá erro (ex: formato de
+    // vídeo não suportado, não consegui baixar a mídia, etc).
+    const st = await graphGet(creationId, 'status_code,status', 'status');
     const code = st.status_code as string;
     if (code === 'FINISHED') return;
     if (code === 'ERROR' || code === 'EXPIRED') {
-      throw new IgPublishError(`processamento da mídia: ${code}`, 'status');
+      throw new IgPublishError(`processamento da mídia (${code})${st.status ? ': ' + st.status : ''}`, 'status');
     }
     await espera(intervaloMs);
   }
@@ -111,11 +113,13 @@ export async function publicarNoIG(opts: {
   formato: FormatoIG;
   itens: MidiaItem[];
   caption: string;
+  /** Capa do Reels (URL pública de imagem). Vira `cover_url` no container. */
+  coverUrl?: string;
 }): Promise<PublicacaoResultado> {
   if (!env.instagram.graphToken) {
     return { ok: false, error: 'IG_GRAPH_TOKEN não configurado', etapa: 'config' };
   }
-  const { igUserId, itens, caption } = opts;
+  const { igUserId, itens, caption, coverUrl } = opts;
   if (!itens.length) return { ok: false, error: 'nenhuma mídia pra publicar', etapa: 'input' };
 
   // Normaliza o formato de acordo com o que realmente veio.
@@ -135,6 +139,8 @@ export async function publicarNoIG(opts: {
         video_url: item.url,
         caption,
         share_to_feed: 'true',
+        // Capa do Reels (o jpg da pasta). A Meta baixa dessa URL pública.
+        ...(coverUrl ? { cover_url: coverUrl } : {}),
       });
       await esperarPronto(creationId, 40, 3000); // vídeo pode levar minutos
     } else if (formato === 'CAROUSEL') {

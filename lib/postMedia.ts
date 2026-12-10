@@ -28,6 +28,9 @@ export type PostMidia = {
   formato: FormatoIG;
   itens: MidiaItem[];
   legenda: string;
+  /** Capa do Reels: o jpg que fica solto na pasta junto do vídeo. Vai pro
+   *  Instagram como `cover_url`. undefined quando não há imagem de capa. */
+  coverUrl?: string;
 };
 
 const RE_IMAGEM = /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i;
@@ -99,15 +102,24 @@ export async function resolverMidiaDoPost(
   );
 
   // Decide o formato pro Instagram.
-  const temVideo = itens.some((i) => i.tipo === 'video');
-  let formato: FormatoIG;
-  if (detail.formatoTipo === 'reels' || (temVideo && itens.length === 1)) {
-    formato = 'REELS';
-  } else if (itens.length > 1) {
-    formato = 'CAROUSEL';
-  } else {
-    formato = 'IMAGE';
+  const videos = itens.filter((i) => i.tipo === 'video');
+  const imagens = itens.filter((i) => i.tipo === 'image');
+
+  // Reels: pelo Notion (formatoTipo) OU pelo padrão da Lud — vídeo + 1 jpg de
+  // capa solto na pasta. Nesse caso só o vídeo é a mídia; o jpg vira a capa.
+  const ehReels =
+    videos.length >= 1 &&
+    (detail.formatoTipo === 'reels' || (videos.length === 1 && imagens.length <= 1));
+
+  if (ehReels) {
+    return {
+      formato: 'REELS',
+      itens: [videos[0]],
+      legenda: detail.legenda ?? '',
+      coverUrl: imagens[0]?.url, // capa (jpg da pasta), se houver
+    };
   }
 
+  const formato: FormatoIG = itens.length > 1 ? 'CAROUSEL' : 'IMAGE';
   return { formato, itens, legenda: detail.legenda ?? '' };
 }

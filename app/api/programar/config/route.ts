@@ -18,9 +18,12 @@ import {
   invalidarCachesAposMudanca,
 } from '@/lib/notion';
 import { enfileirarIGPublicacao, salvarConfigProgramacao } from '@/lib/supabase';
+import { resolverMidiaDoPost } from '@/lib/postMedia';
+import { publicarNoIG } from '@/lib/instagramPublish';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300; // publicar_agora com vídeo pode levar minutos
 
 /**
  * POST /api/programar/config
@@ -54,14 +57,15 @@ export async function POST(req: Request) {
     plataformas?: string[];
     formato?: string;
     legenda?: string;
-    acao?: 'confirmar' | 'postado' | 'rascunho';
+    acao?: 'confirmar' | 'postado' | 'rascunho' | 'publicar_agora';
   };
 
   const postId = (body.postId ?? '').trim();
   if (!postId) return NextResponse.json({ error: 'postId obrigatório' }, { status: 400 });
-  const acao: 'confirmar' | 'postado' | 'rascunho' =
+  const acao: 'confirmar' | 'postado' | 'rascunho' | 'publicar_agora' =
     body.acao === 'confirmar' ? 'confirmar'
       : body.acao === 'postado' ? 'postado'
+      : body.acao === 'publicar_agora' ? 'publicar_agora'
       : 'rascunho';
 
   // Data em YYYY-MM-DD (validação simples pra evitar lixo no banco)
@@ -80,6 +84,35 @@ export async function POST(req: Request) {
 
   try {
     await salvarConfigProgramacao(postId, config, session.email);
+
+    // Publicar AGORA no Instagram (teste/urgência): resolve a arte do Drive e
+    // sobe na hora, sem passar pela fila do cron.
+    if (acao === 'publicar_agora') {
+      const post = await getPostComDetalhes(postId);
+      const conta = (await contaIgDoProjeto(post?.projetoId, await nomeDoProjeto(post?.projetoId, post?.projetoNome))) ?? '';
+      if (!conta) {
+        return NextResponse.json({ error: 'Este projeto não tem conta de Instagram conectada (IG_ACCOUNTS).' }, { status: 400 });
+      }
+      const midia = await resolverMidiaDoPost(postId);
+      if ('erro' in midia) return NextResponse.json({ error: midia.erro }, { status: 400 });
+      const caption = config.legenda?.trim() || midia.legenda;
+      const r = await publicarNoIG({
+        igUserId: conta,
+        formato: midia.formato,
+        itens: midia.itens,
+        caption,
+        coverUrl: midia.coverUrl,
+      });
+      if (!r.ok) return NextResponse.json({ error: r.error, etapa: r.etapa }, { status: 502 });
+      try {
+        await atualizarStatusPost(postId, 'Postado');
+      } catch {
+        /* publicou de verdade; o status no Notion é secundário */
+      }
+      invalidarCachesAposMudanca();
+      return NextResponse.json({ ok: true, acao: 'publicar_agora', permalink: r.permalink });
+    }
+
     if (acao === 'confirmar') {
       await atualizarStatusPost(postId, 'Agendado');
       // Instagram: entra na fila do cron pra publicar na hora marcada.

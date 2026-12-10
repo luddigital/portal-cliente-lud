@@ -65,6 +65,7 @@ export async function GET(req: Request) {
         formato: midia.formato,
         itens: midia.itens,
         caption,
+        coverUrl: midia.coverUrl, // capa do Reels (jpg da pasta)
       });
       // Facebook: se a programação pediu, publica na Página ligada ao mesmo Instagram.
       let fb: any = null;

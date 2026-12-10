@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useEffect, useState } from 'react';
 import type { IgAnalytics } from '@/lib/instagram';
 import { AnalisePainel } from '@/app/_components/AnalisePainel';
@@ -19,7 +21,9 @@ export function AnaliseCliente({
 }: {
   projetos: { id: string; nome: string }[];
 }) {
-  const [projetoId, setProjetoId] = useState(projetos[0]?.id ?? '');
+  // Projeto escolhido fica na URL (?projeto=…): recarregar mantém o mesmo.
+  const [projetoUrl, setProjetoId] = useEstadoNaUrl<string>('projeto', '');
+  const projetoId = projetos.some((p) => p.id === projetoUrl) ? projetoUrl : projetos[0]?.id ?? '';
   const [since, setSince] = useState(diasAtrasISO(30));
   const [until, setUntil] = useState(hojeISO());
   const [data, setData] = useState<IgAnalytics | null>(null);

@@ -1,5 +1,7 @@
 'use client';
 
+import { useEstadoNaUrl } from '@/lib/estado-na-url';
+
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { PostCalendario } from '@/lib/notion';
@@ -106,7 +108,7 @@ export function PostagensView({
   prevSemana: string;
   nextSemana: string;
 }) {
-  const [aba, setAba] = useState<'postagens' | 'stories'>('postagens');
+  const [aba, setAba] = useEstadoNaUrl('tipo', 'postagens', ['postagens', 'stories'] as const);
   const [filtro, setFiltro] = useGuardado<string | null>('postagens-cliente', null);
   const [etapa, setEtapa] = useGuardado<string | null>('postagens-etapa', null);
   const [formato, setFormato] = useGuardado<string | null>('postagens-formato', null);

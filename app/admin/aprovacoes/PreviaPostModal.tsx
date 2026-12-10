@@ -19,6 +19,13 @@ import { avisarConcluida } from '@/app/_ui/DesfazerConcluir';
 import { emojiDoFormato } from '@/app/admin/esteira-copy/EsteiraNova';
 import { AjustarCopyClaude } from '@/app/post/[id]/AjustarCopyClaude';
 import { SolicitarAlteracao } from '@/app/post/[id]/SolicitarAlteracao';
+import { semParametrosDePopup, trocarParametrosNaUrl, useEstadoNaUrl } from '@/lib/estado-na-url';
+
+/** Quantos popups de prévia estão abertos agora (o PreviaDaUrl só reabre se for 0). */
+let previasAbertas = 0;
+export function haPreviaAberta() {
+  return previasAbertas > 0;
+}
 
 type Arquivo = {
   id: string;
@@ -953,7 +960,7 @@ export function PreviaPostModal({
   const hrefCompleto = (() => {
     const q = new URLSearchParams();
     if (tarefaId) q.set('tarefa', tarefaId);
-    if (typeof window !== 'undefined') q.set('voltar', window.location.pathname + window.location.search);
+    if (typeof window !== 'undefined') q.set('voltar', semParametrosDePopup(window.location.pathname + window.location.search));
     const qs = q.toString();
     return `/post/${postId}${qs ? `?${qs}` : ''}`;
   })();
@@ -962,9 +969,19 @@ export function PreviaPostModal({
   const [concluindo, setConcluindo] = useState(false);
   const [erroEtapa, setErroEtapa] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
-  const [aba, setAba] = useState<'post' | 'tarefas' | 'comentarios'>('post');
+  const [aba, setAba] = useEstadoNaUrl('previaAba', 'post', ['post', 'tarefas', 'comentarios'] as const);
   const [verEtapas, setVerEtapas] = useState(false);
   const houveMutacao = useRef(false);
+
+  // Popup aberto fica na URL (?previa=…): recarregar a página reabre o mesmo post.
+  useEffect(() => {
+    previasAbertas++;
+    trocarParametrosNaUrl({ previa: postId, previaTarefa: tarefaId ?? null });
+    return () => {
+      previasAbertas--;
+      trocarParametrosNaUrl({ previa: null, previaTarefa: null, previaAba: null });
+    };
+  }, [postId, tarefaId]);
   const hoje = hojeSP();
   const [altAberto, setAltAberto] = useState(false);
 

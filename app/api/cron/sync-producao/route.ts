@@ -16,7 +16,11 @@ export async function GET(req: Request) {
   // Notion desligado: a fila antiga (producao_posts → Notion) fica parada; o texto vem de conteudo_posts.
   const desligado = await notionDesligado();
   const r = desligado ? { feitos: 0, erros: 0, detalhes: [] as any[] } : await rodarFilaProducao(20);
-  const p = await rodarFilaPortalParaPagina(12).catch((e: any) => ({ feitos: 0, erros: 1, detalhes: [{ erro: e?.message }] }));
+  // Ponte conteudo_posts → página DESLIGADA (09/12/2026): o artefato agora escreve direto na
+  // página pela fila notion_comandos ('atualizar' e 'texto'). O código fica pra religar se precisar:
+  // const p = await rodarFilaPortalParaPagina(12).catch((e: any) => ({ feitos: 0, erros: 1, detalhes: [{ erro: e?.message }] }));
+  void rodarFilaPortalParaPagina;
+  const p = { feitos: 0, erros: 0, detalhes: [] as any[], desligada: true };
   if (r.feitos || p.feitos) {
     try {
       invalidarCachesAposMudanca();
