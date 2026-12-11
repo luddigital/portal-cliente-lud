@@ -1570,7 +1570,14 @@ export function PreviaPostModal({
                   // Post sem a aba Lud no Notion: mostra as seções de sempre, vazias, pra o menu e os espaços aparecerem.
                   const semNada = !(preview.secoes ?? []).length && !(preview.ideia || preview.briefing || preview.roteiro || preview.cards);
                   const secoesBase: Secao[] = semNada ? ['Ideia do Post', 'Briefing do Post', 'Referências para o post', 'Materiais'].map((titulo) => ({ titulo, linhas: [] })) : (preview.secoes ?? []);
-                  const secoes = secoesBase.filter((x) => !/link.*insta|insta.*link/i.test(x.titulo)).map((sec, ordem) => ({ sec, ordem })).sort((a, b) => peso(a.sec.titulo) - peso(b.sec.titulo) || a.ordem - b.ordem).map((x) => x.sec);
+                  // Seção repetida na página (mesmo título e mesmo texto) aparece uma vez só.
+                  const vistas = new Set<string>();
+                  const secoes = secoesBase.filter((x) => {
+                    const chave = `${x.titulo.trim().toLowerCase()}|${x.linhas.map((l) => l.texto).join('\n').trim()}`;
+                    if (vistas.has(chave)) return false;
+                    vistas.add(chave);
+                    return true;
+                  }).filter((x) => !/link.*insta|insta.*link/i.test(x.titulo)).map((sec, ordem) => ({ sec, ordem })).sort((a, b) => peso(a.sec.titulo) - peso(b.sec.titulo) || a.ordem - b.ordem).map((x) => x.sec);
                   const temArquivoDeMaterial = (preview.materiais ?? []).length > 0;
                   const idSec = (k: number) => `secao-${k}`;
                   const materiaisTarefa = fluxo.find((t) => /materia/i.test(t.titulo) && !/aprova/i.test(t.titulo)) ?? null;
