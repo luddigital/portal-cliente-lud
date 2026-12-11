@@ -7128,7 +7128,8 @@ export async function cardDaEsteiraPorTarefa(tarefaId: string): Promise<CardEste
  * parágrafos da callout "Texto para gravação…" do post pelo texto novo.
  * Devolve o texto antigo (pro comentário da equipe) ou null se não achou a callout.
  */
-export async function trocarTextoDeGravacao(postId: string, novo: string): Promise<string | null> {
+/** O bloco do texto de gravação do post (o mesmo que a cliente edita). */
+async function acharCalloutDeGravacao(postId: string): Promise<any | null> {
   // A callout "Texto para gravação…" vence; a "→ Gravação de Voice Over…" (pedido de material)
   // só vale quando não existe a do texto.
   const ehDoTexto = (b: any) => (b.type === 'callout' || b.type === 'quote') && /^\s*texto (para|pra) grava/i.test(rtTexto(b));
@@ -7147,7 +7148,23 @@ export async function trocarTextoDeGravacao(postId: string, novo: string): Promi
     }
     return null;
   }
-  const callout = (await achar(postId, ehDoTexto)) ?? (await achar(postId, ehDoVoice));
+  return (await achar(postId, ehDoTexto)) ?? (await achar(postId, ehDoVoice));
+}
+
+/**
+ * Texto de gravação como está no post (filhos do bloco "Texto para gravação…").
+ * A tela da cliente mostra este texto, então o que ela edita é o que ela vê depois.
+ */
+export async function lerTextoDeGravacao(postId: string): Promise<string | null> {
+  const callout = await acharCalloutDeGravacao(postId).catch(() => null);
+  if (!callout?.has_children) return null;
+  const filhos = (await notion.blocks.children.list({ block_id: callout.id, page_size: 100 })).results as any[];
+  const t = filhos.map((f) => rtTexto(f)).filter(Boolean).join('\n\n').trim();
+  return t || null;
+}
+
+export async function trocarTextoDeGravacao(postId: string, novo: string): Promise<string | null> {
+  const callout = await acharCalloutDeGravacao(postId);
   if (!callout) return null;
   const filhos = callout.has_children
     ? ((await notion.blocks.children.list({ block_id: callout.id, page_size: 100 })).results as any[])

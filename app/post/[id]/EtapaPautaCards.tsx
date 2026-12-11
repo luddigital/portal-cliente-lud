@@ -22,6 +22,7 @@ export function EtapaPautaCards({
   aprovacaoColaborativa,
   informacoesNecessarias,
   materiaisNecessarios,
+  textoDeGravacao,
 }: {
   tarefaId: string;
   tarefaTitulo: string;
@@ -29,6 +30,8 @@ export function EtapaPautaCards({
   aprovacaoColaborativa: boolean;
   informacoesNecessarias: MaterialBloco[] | null;
   materiaisNecessarios: MaterialBloco[] | null;
+  /** Texto do bloco "Texto para gravação" (o que a cliente edita). */
+  textoDeGravacao?: string | null;
 }) {
   const [respostaInfo, setRespostaInfo] = useState('');
 
@@ -49,7 +52,7 @@ export function EtapaPautaCards({
     /materia|fotos|vídeos|videos|kit|equipamento/.test(cab.toLowerCase());
   const ehLinhaDeLista = (linha: string) =>
     /^[→•▸▪►⮕\-–]\s/.test(linha.trim());
-  const roteiroVoiceOver = (materiaisNecessarios ?? [])
+  const roteiroVoiceOver = textoDeGravacao?.trim() || (materiaisNecessarios ?? [])
     .filter((m) => !ehListaDeMateriais(m.cabecalho ?? ''))
     .flatMap((m) => m.detalhes)
     .filter((d) => d.trim() && !ehLinhaDeLista(d))
@@ -189,6 +192,7 @@ export function EtapaPautaCards({
           aceitarComentario={false}
           permitirGravarVoz={!roteiroVoiceOver}
           textoVoiceOver={roteiroVoiceOver || undefined}
+          textoEditavel
           tituloUpload="Fotos, vídeos e áudios"
           ajudaUpload="Quantos arquivos quiser. Também dá pra gravar uma mensagem de voz."
           textoBotao="📎 Anexar materiais"

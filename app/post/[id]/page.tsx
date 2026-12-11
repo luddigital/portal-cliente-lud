@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { getSession } from '@/lib/auth';
 import {
   getPostComDetalhes,
-  getTarefaComPost,
+  getTarefaComPost, lerTextoDeGravacao,
   findTarefaClienteProntaDoPost,
   lerComentariosDoPost,
   listColaboradores,
@@ -205,6 +205,8 @@ export default async function PostDetalhePage({
   ]);
 
   if (!post) notFound();
+  // Texto de gravação do post (o mesmo bloco que a cliente edita), pra tela mostrar o texto salvo.
+  const textoDeGravacao = await lerTextoDeGravacao(post.id).catch(() => null);
   if (
     !post.projetoId ||
     (!ehAdmin && !ehColaborador && !session.projetoIds.includes(post.projetoId))
@@ -563,6 +565,7 @@ export default async function PostDetalhePage({
                 aprovacaoColaborativa={post.aprovacaoColaborativa}
                 informacoesNecessarias={post.informacoesNecessarias}
                 materiaisNecessarios={post.materiaisNecessarios}
+                textoDeGravacao={textoDeGravacao}
               />
             )}
 
@@ -671,7 +674,9 @@ export default async function PostDetalhePage({
                 return /^[→•▸▪►⮕\-–]\s/.test(t);
               };
               const roteiroParaGravacao =
-                sub === 'materiais' && post.materiaisNecessarios
+                sub === 'materiais' && textoDeGravacao
+                  ? textoDeGravacao
+                  : sub === 'materiais' && post.materiaisNecessarios
                   ? post.materiaisNecessarios
                       .filter((m) => !ehListaDeMateriais(m.cabecalho ?? ''))
                       .flatMap((m) => m.detalhes)
