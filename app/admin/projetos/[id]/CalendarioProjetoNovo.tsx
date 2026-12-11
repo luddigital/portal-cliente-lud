@@ -138,11 +138,12 @@ export function CalendarioProjetoNovo({
   }
 
   const legenda: [St, string][] = [
-    ['ok', 'postado'],
-    ['info', 'programado ou conferir'],
-    ['cli', 'com o cliente'],
+    ['cheg', 'em produção (Lud.)'],
+    ['hoje', 'com o cliente'],
     ['atr', 'em alteração'],
-    ['cheg', 'em produção'],
+    ['prog', 'falta programar'],
+    ['info', 'programado ou conferir'],
+    ['ok', 'postado'],
   ];
 
   return (

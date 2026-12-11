@@ -21,17 +21,18 @@ export function statusDoPost(p: PostCalendario): { rotulo: string; st: St } {
   const geral = limpo(p.statusGeral);
   const texto = geral || (p.etapa === 'rascunho' ? limpo(p.status) || 'Sem status' : p.etapaLabel);
   const t = texto.toLowerCase();
+  // Cores (11/12/2026): verde postado · azul programado/conferir · laranja falta programar ·
+  // rosa com o cliente (aprovar pauta/post, mandar material ou informação) · vermelho alteração ·
+  // lilás em produção com a Lud. (briefing, arte, aprovações internas).
   const st: St = /postad|publicad/.test(t)
     ? 'ok'
     : /altera/.test(t)
       ? 'atr'
-      : /aprova/.test(t)
-        ? 'cli'
-        : /programar/.test(t)
-          ? 'prog'
-          : /programa|agenda|conferir/.test(t)
+      : /^programar/.test(t)
+        ? 'prog'
+        : /programa|agenda|conferir/.test(t)
           ? 'info'
-          : /material|envio|informa|direcionamento/.test(t)
+          : /aprova[çc][ãa]o \| (pauta|post)$/.test(t) || /^materia|^informa|direcionamento/.test(t)
             ? 'hoje'
             : geral
               ? 'cheg'
