@@ -1223,6 +1223,8 @@ export function statusPeloAndamento(atual: string, etapaAberta: string | null, d
   if (atual === 'Cancelado' || atual === 'Ideia') return null;
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const dia = dataPost.slice(0, 10);
+  // Já publicado (marcado Postado e a data passou): nunca volta pra trás por tarefa esquecida aberta.
+  if (atual === 'Postado' && dia && dia <= hoje) return null;
   if (!etapaAberta || /^conferir postagem$/i.test(etapaAberta)) {
     if (dia && dia > hoje) return atual === 'Agendado' ? null : 'Agendado';
     return 'Postado';
