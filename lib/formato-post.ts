@@ -39,14 +39,14 @@ const doisDig = (n: number) => String(n).padStart(2, '0');
 const tituloDe = (pg: any) => ((pg?.properties?.['Tarefa']?.title ?? []) as any[]).map((r) => r.plain_text ?? r.text?.content ?? '').join('').trim();
 const precisaMaterial = (p: string | null | undefined) => /material/i.test(p ?? '');
 
-export type ResultadoFormato = { criadas: { id: string; titulo: string; prazo: string | null }[]; excluidas: string[]; ordensMovidas: number };
+export type ResultadoFormato = { criadas: { id: string; titulo: string; prazo: string | null }[]; excluidas: string[]; ordensMovidas: number; reabertas: string[]; jaTinha?: boolean };
 
 export async function ajustarFormatoEMateriais(
   postIdBruto: string,
   { formato, precisamos }: { formato?: Formato | null; precisamos?: Precisamos | null },
 ): Promise<ResultadoFormato> {
   const postId = comTracos(postIdBruto);
-  const res: ResultadoFormato = { criadas: [], excluidas: [], ordensMovidas: 0 };
+  const res: ResultadoFormato = { criadas: [], excluidas: [], ordensMovidas: 0, reabertas: [] };
 
   // 1) Propriedades do post.
   const props: Record<string, any> = {};
@@ -69,8 +69,28 @@ export async function ajustarFormatoEMateriais(
     const de = (titulo: string) => tarefas.filter((t: any) => tituloDe(t) === titulo);
 
     if (precisaMaterial(precisamos)) {
-      const jaTem = de(MATERIAIS).some((t: any) => !['Cancelado', 'Excluída'].includes(t.properties?.Status?.status?.name));
-      if (!jaTem) {
+      const vivas = de(MATERIAIS).filter((t: any) => !['Cancelado', 'Excluída'].includes(t.properties?.Status?.status?.name));
+      const abertas = vivas.filter((t: any) => !FECHADOS.includes(t.properties?.Status?.status?.name));
+      if (abertas.length) res.jaTinha = true;
+      else if (vivas.length) {
+        // Já teve material e foi concluído: precisa de material de novo → reabre as duas tarefas
+        // (mesmo lugar na ordem, antes da Arte) com prazo novo pela régua.
+        const { data: post } = await sb.from('notion_espelho').select('data_principal').eq('id', postId).maybeSingle();
+        const D = String(post?.data_principal ?? '').slice(0, 10);
+        const hoje = hojeSp();
+        for (const t of [...vivas, ...de(APROV_MATERIAIS).filter((x: any) => !['Cancelado', 'Excluída'].includes(x.properties?.Status?.status?.name))]) {
+          let prazo = D ? prazoPelaRegua(tituloDe(t), D) : null;
+          if (prazo && prazo < hoje) prazo = hoje;
+          await notionCliente.pages.update({
+            page_id: t.id,
+            properties: {
+              [env.notion.taskProps.status]: { status: { name: 'Iniciar' } },
+              ...(prazo ? { 'Data Entrega': { date: { start: prazo } }, 'Data Inicial': { date: { start: prazo } } } : {}),
+            },
+          } as any);
+          res.reabertas.push(tituloDe(t));
+        }
+      } else {
         const arte = tarefas
           .filter((t: any) => tituloDe(t) === 'Arte' && t.properties?.['Ordem (1)']?.select?.name === '01')
           .sort((a: any, b: any) => ordemDe(a) - ordemDe(b))[0];

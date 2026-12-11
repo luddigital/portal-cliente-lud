@@ -74,6 +74,8 @@ export function FormatoEditavel({
       if (!r.ok) throw new Error(j?.error ?? 'Não consegui salvar.');
       const partes: string[] = ['Salvo.'];
       if (j.criadas?.length) partes.push(`Criei ${j.criadas.map((c: any) => c.titulo).join(' e ')}.`);
+      if (j.reabertas?.length) partes.push(`Reabri ${j.reabertas.join(' e ')}.`);
+      if (j.jaTinha) partes.push('A tarefa de material já está aberta.');
       if (j.excluidas?.length) partes.push(`Excluí ${j.excluidas.length} ${j.excluidas.length === 1 ? 'tarefa' : 'tarefas'} de material.`);
       setMsg(partes.join(' '));
       aoSalvar({ criadas: j.criadas ?? [], excluidas: j.excluidas ?? [] });
