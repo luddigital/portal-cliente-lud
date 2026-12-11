@@ -121,14 +121,63 @@ export function CalendarioProjetoNovo({
       : `${MESES[atual.mes - 1]} ${atual.ano}`;
   const nPosts = visao === 'semana' ? semana.reduce((s, d) => s + doDia(d).length, 0) : doMes.length;
 
+  // Arrastar o card pra outro dia muda a data do post (mantém o horário).
+  const [arrastando, setArrastando] = useState<string | null>(null);
+  const [alvoDia, setAlvoDia] = useState<string | null>(null);
+  const [erroMover, setErroMover] = useState<string | null>(null);
+  async function moverPost(id: string, dia: string) {
+    const p = todos.find((x) => x.id === id);
+    if (!p || p.data?.slice(0, 10) === dia || p.etapa === 'publicado') return;
+    const novaData = `${dia}${(p.data ?? '').slice(10)}`;
+    const mudar = (data: string) =>
+      setPorMes((s) => Object.fromEntries(Object.entries(s).map(([k, ps]) => [k, ps.map((x) => (x.id === id ? { ...x, data } : x))])));
+    const antes = p.data;
+    setErroMover(null);
+    mudar(novaData);
+    try {
+      const r = await fetch(`/api/pauta/${id}/props`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: novaData }) });
+      if (!r.ok) throw new Error();
+      setPorMes({});
+      setVersao((v) => v + 1);
+    } catch {
+      mudar(antes);
+      setErroMover(`Não deu pra mudar a data de "${p.titulo}". Tenta de novo.`);
+    }
+  }
+  const soltar = (dia: string) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!arrastando) return;
+      e.preventDefault();
+      if (alvoDia !== dia) setAlvoDia(dia);
+    },
+    onDragLeave: () => setAlvoDia((a) => (a === dia ? null : a)),
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData('text/plain') || arrastando;
+      setAlvoDia(null);
+      setArrastando(null);
+      if (id) moverPost(id, dia);
+    },
+  });
+
   function Chip({ p, curto = false }: { p: PostCalendario; curto?: boolean }) {
     const { rotulo: r, st } = statusDoPost(p);
     return (
       <button
         type="button"
+        draggable={p.etapa !== 'publicado'}
+        onDragStart={(e) => {
+          e.dataTransfer.setData('text/plain', p.id);
+          e.dataTransfer.effectAllowed = 'move';
+          setArrastando(p.id);
+        }}
+        onDragEnd={() => {
+          setArrastando(null);
+          setAlvoDia(null);
+        }}
         onClick={() => setPrevia(p.id)}
         title={`${p.titulo} · ${r}`}
-        className="flex w-full min-w-0 flex-col gap-0.5 rounded-[10px] p-1.5 text-left"
+        className={`flex w-full min-w-0 flex-col gap-0.5 rounded-[10px] p-1.5 text-left ${p.etapa !== 'publicado' ? 'cursor-grab active:cursor-grabbing' : ''} ${arrastando === p.id ? 'opacity-40' : ''}`}
         style={{ background: ST[st][0], color: ST[st][1] }}
       >
         <b className={`${curto ? 'truncate text-[10.5px]' : 'line-clamp-2 text-[12px]'} leading-tight`}>{p.titulo}</b>
@@ -182,7 +231,7 @@ export function CalendarioProjetoNovo({
               const ehHoje = d === hojeIso;
               const lista = doDia(d);
               return (
-                <div key={d} className={`flex min-h-[150px] min-w-0 flex-col gap-1.5 rounded-[14px] border-2 p-2 ${ehHoje ? 'border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
+                <div key={d} {...soltar(d)} className={`flex min-h-[150px] min-w-0 flex-col gap-1.5 rounded-[14px] border-2 p-2 ${alvoDia === d ? 'border-dashed border-[#7462D6] bg-[#F3F1FD]' : ehHoje ? 'border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
                   <div className="group/dia flex items-center justify-between">
                     <span className={`text-[12px] font-extrabold ${ehHoje ? 'text-[#111113]' : 'text-[#636369]'}`}>{ehHoje ? 'HOJE' : DIAS[k]}</span>
                     <span className="flex items-center gap-1">
@@ -214,7 +263,7 @@ export function CalendarioProjetoNovo({
                 const ehHoje = d === hojeIso;
                 const lista = doDia(d);
                 return (
-                  <div key={d} className={`group/dia flex min-h-[104px] min-w-0 flex-col gap-1 rounded-[10px] border p-1.5 ${ehHoje ? 'border-2 border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
+                  <div key={d} {...soltar(d)} className={`group/dia flex min-h-[104px] min-w-0 flex-col gap-1 rounded-[10px] border p-1.5 ${alvoDia === d ? 'border-2 border-dashed border-[#7462D6] bg-[#F3F1FD]' : ehHoje ? 'border-2 border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
                     <div className="flex items-center justify-between">
                       <b className="text-[12px]">{i + 1}{ehHoje && ' · HOJE'}</b>
                       <button
@@ -264,7 +313,9 @@ export function CalendarioProjetoNovo({
             {t}
           </span>
         ))}
+        <span className="ml-auto text-[#8A8A90]">Arraste o card pra mudar o dia.</span>
       </div>
+      {erroMover && <p className="text-[12.5px] font-semibold text-[#B42318]">{erroMover}</p>}
       {previa && <PreviaPostModal postId={previa} fechar={() => setPrevia(null)} />}
       {novoEm && (
         <NovoPost

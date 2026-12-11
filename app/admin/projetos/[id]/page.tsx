@@ -611,22 +611,24 @@ async function SobreProjeto({ d, postsDoMes, clienteId, grupos, combinado }: { d
   }
   const maxDia = Math.max(1, ...porDia);
   const grupo = grupos[0] ?? null;
-  const caixa = (st: St) => ({ background: ST[st][0], color: ST[st][1] });
-  const ROT = 'text-[10.5px] font-extrabold uppercase tracking-[0.08em]';
+  // Cartões no padrão da Home: brancos, rótulo cinza com bolinha da cor, texto escuro.
+  const CARTAO = 'flex min-w-0 flex-col gap-1.5 rounded-[18px] border border-[#E9E9EB] bg-white px-4 py-3.5 text-[#636369]';
+  const ROT = 'flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-[#8A8A90]';
+  const ponto = (st: St) => <span className="h-[7px] w-[7px] rounded-full" style={{ background: ST[st][2] }} />;
   const hrefCli = cliente ? rotas.cliente(cliente.id) : clienteId ? rotas.cliente(clienteId) : null;
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-      <div className="flex flex-col gap-1.5 rounded-[18px] p-4" style={caixa('areia')}>
-        <span className={ROT}>Cliente</span>
-        <b className="truncate text-[17px]">{d.clienteNome ?? 'Sem cliente no Notion'}</b>
+      <div className={CARTAO}>
+        <span className={ROT}>{ponto('areia')}Cliente</span>
+        <b className="truncate text-[17px] text-[#111113]">{d.clienteNome ?? 'Sem cliente no Notion'}</b>
         <span className="truncate text-[12px]">{grupo ? `💬 ${grupo.apelido?.trim() || grupo.nome}` : 'sem grupo de WhatsApp'}</span>
         {cliente?.email && <span className="truncate text-[12px]">✉ {cliente.email}</span>}
-        {hrefCli && <Link href={hrefCli} className="mt-auto text-[12px] font-extrabold hover:underline">abrir página do cliente →</Link>}
+        {hrefCli && <Link href={hrefCli} className="mt-auto text-[12px] font-bold text-[#111113] hover:underline">abrir página do cliente →</Link>}
       </div>
-      <div className="flex flex-col gap-1.5 rounded-[18px] p-4" style={caixa('info')}>
-        <span className={ROT}>Informações</span>
+      <div className={CARTAO}>
+        <span className={ROT}>{ponto('info')}Informações</span>
         <span className="flex flex-wrap items-baseline gap-1.5">
-          <b className="text-[17px]">
+          <b className="text-[17px] text-[#111113]">
             {combinado.postsPorMes != null ? `${combinado.postsPorMes} ${combinado.postsPorMes === 1 ? 'post' : 'posts'} por mês` : 'posts por mês não preenchido'}
           </b>
           {combinado.postsPorMes != null && <span className="text-[11px]">combinado no contrato</span>}
@@ -639,7 +641,7 @@ async function SobreProjeto({ d, postsDoMes, clienteId, grupos, combinado }: { d
                 <span
                   key={i}
                   className="flex h-[26px] flex-1 items-center justify-center rounded-[7px] text-[11px] font-extrabold"
-                  style={ligado ? { background: ST.info[2], color: '#fff' } : { background: 'rgba(36,70,107,0.10)', color: 'rgba(36,70,107,0.55)' }}
+                  style={ligado ? { background: '#111113', color: '#fff' } : { background: '#F4F4F5', color: '#8A8A90' }}
                 >
                   {l}
                 </span>
@@ -650,7 +652,7 @@ async function SobreProjeto({ d, postsDoMes, clienteId, grupos, combinado }: { d
           <span className="flex h-[30px] items-end gap-1" title="Sem dias fixos: mostrando os dias que têm post neste mês">
             {porDia.map((n, i) => (
               <span key={i} className="flex flex-1 flex-col items-center gap-0.5">
-                <span className="w-full rounded-[3px]" style={{ height: `${n ? Math.max(5, (n / maxDia) * 18) : 3}px`, background: n ? ST.info[2] : 'rgba(36,70,107,0.18)' }} />
+                <span className="w-full rounded-[3px]" style={{ height: `${n ? Math.max(5, (n / maxDia) * 18) : 3}px`, background: n ? '#5E89B5' : '#E9E9EB' }} />
                 <span className="text-[9.5px] font-bold">{LETRA_DIA[i]}</span>
               </span>
             ))}
@@ -664,11 +666,11 @@ async function SobreProjeto({ d, postsDoMes, clienteId, grupos, combinado }: { d
           {horario ? `sempre às ${horario} (horário de Brasília)` : 'horário não preenchido (campo Time)'}
         </span>
       </div>
-      <div className="flex flex-col gap-1.5 rounded-[18px] p-4" style={caixa('ok')}>
-        <span className={ROT}>Contrato</span>
-        <b className="text-[17px]">Sem dados</b>
+      <div className={CARTAO}>
+        <span className={ROT}>{ponto('ok')}Contrato</span>
+        <b className="text-[17px] text-[#111113]">Sem dados</b>
         <span className="text-[12px]">ligação com a Nibo ainda não feita</span>
-        {hrefCli && <Link href={hrefCli} className="mt-auto text-[12px] font-extrabold hover:underline">ver na página do cliente →</Link>}
+        {hrefCli && <Link href={hrefCli} className="mt-auto text-[12px] font-bold text-[#111113] hover:underline">ver na página do cliente →</Link>}
       </div>
     </div>
   );

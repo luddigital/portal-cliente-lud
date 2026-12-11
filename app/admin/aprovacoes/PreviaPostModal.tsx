@@ -134,6 +134,55 @@ function linhasVisiveis(s: Secao): Secao['linhas'] {
 }
 
 /** Seção do Notion sem moldura (a prévia é uma leitura só, separada por linhas finas). */
+/** Data do post no topo do popup: clica e escolhe o dia novo (mantém o horário). */
+function DataEditavel({ postId, data, aoSalvar }: { postId: string; data: string; aoSalvar: (nova: string) => void }) {
+  const [editando, setEditando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState(false);
+  async function salvar(dia: string) {
+    if (!dia || dia === data.slice(0, 10)) return setEditando(false);
+    const nova = `${dia}${data.slice(10)}`;
+    setSalvando(true);
+    setErro(false);
+    try {
+      const r = await fetch(`/api/pauta/${postId}/props`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: nova }) });
+      if (!r.ok) throw new Error();
+      aoSalvar(nova);
+      setEditando(false);
+    } catch {
+      setErro(true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  if (editando)
+    return (
+      <input
+        type="date"
+        autoFocus
+        disabled={salvando}
+        defaultValue={data.slice(0, 10)}
+        onBlur={(e) => !salvando && salvar(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') salvar(e.currentTarget.value);
+          if (e.key === 'Escape') setEditando(false);
+        }}
+        className="rounded-[8px] border border-[#D6D6D9] bg-white px-1.5 py-0.5 text-[12.5px] font-semibold text-[#111113]"
+      />
+    );
+  return (
+    <button
+      type="button"
+      onClick={() => setEditando(true)}
+      title="Mudar a data do post"
+      className={`whitespace-nowrap rounded-[8px] px-1.5 py-0.5 text-[12.5px] font-semibold hover:bg-[#F4F4F5] hover:text-[#111113] ${erro ? 'text-[#B42318]' : 'text-[#636369]'}`}
+    >
+      📅 {dataPostagemTexto(data)}
+      {erro && ' · não salvou'}
+    </button>
+  );
+}
+
 /** Título do post: clica pra editar, Enter salva, Esc cancela. */
 function TituloEditavel({ postId, titulo, className, aoSalvar }: { postId: string; titulo: string; className: string; aoSalvar: (t: string) => void }) {
   const [editando, setEditando] = useState(false);
@@ -1359,7 +1408,21 @@ export function PreviaPostModal({
               {/* Data e formato */}
               {preview && (
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {preview.dataPostagem && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#636369]">📅 {dataPostagemTexto(preview.dataPostagem)}</span>}
+                  {preview.dataPostagem &&
+                    (preview.demanda !== undefined ? (
+                      <DataEditavel
+                        postId={postId}
+                        data={preview.dataPostagem}
+                        aoSalvar={(nova) => {
+                          houveMutacao.current = true;
+                          setPreview((p) => (p ? { ...p, dataPostagem: nova } : p));
+                          avisarPostMudou(postId);
+                          window.dispatchEvent(new CustomEvent('lud:dados-mudaram', { detail: { postId } }));
+                        }}
+                      />
+                    ) : (
+                      <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#636369]">📅 {dataPostagemTexto(preview.dataPostagem)}</span>
+                    ))}
                   {preview.demanda === undefined ? (
                     preview.formato && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#636369]">{emojiDoFormato(preview.formato) ?? '📝'} {preview.formato}</span>
                   ) : (
