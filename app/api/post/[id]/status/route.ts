@@ -10,17 +10,13 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const STATUS_VALIDOS = new Set([
-  'Em produção',
-  'Aprovação',
-  'Alteração',
-  'Agendado',
-  'Postado',
-]);
+// Opções reais do campo Status do post. "Em produção" (minúsculo) vira "Em Produção".
+const STATUS_VALIDOS = new Set(['Ideia', 'Pauta', 'Em Produção', 'Agendado', 'Postado', 'Cancelado']);
+const APELIDOS: Record<string, string> = { 'em produção': 'Em Produção', 'em producao': 'Em Produção' };
 
 /**
  * POST /api/post/[id]/status
- * Body: { status: 'Em produção' | 'Aprovação' | 'Alteração' | 'Agendado' | 'Postado' }
+ * Body: { status: 'Pauta' | 'Em Produção' | 'Agendado' | 'Postado' | 'Cancelado' }
  * Muda o status manual do post no Notion. Só admin/colaborador.
  */
 export async function POST(
@@ -48,7 +44,8 @@ export async function POST(
   if (!postId) return NextResponse.json({ error: 'postId obrigatório' }, { status: 400 });
 
   const body = (await req.json().catch(() => ({}))) as { status?: string };
-  const status = (body.status ?? '').trim();
+  const bruto = (body.status ?? '').trim();
+  const status = APELIDOS[bruto.toLowerCase()] ?? bruto;
   if (!STATUS_VALIDOS.has(status)) {
     return NextResponse.json(
       { error: `status inválido — use um de: ${[...STATUS_VALIDOS].join(', ')}` },

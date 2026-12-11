@@ -1195,8 +1195,40 @@ export async function recalcularPost(postId: string, forcar = false): Promise<vo
     post.pagina.properties['Status Geral'] = { id: sg?.id ?? 'sg', type: 'formula', formula: { type: 'string', string: etapa } };
     mudou.push({ base: 'posts' as Base, pg: post.pagina });
   }
+  // Status do post acompanha as tarefas (decisão de 11/12/2026):
+  // pauta aberta → Pauta; produção → Em Produção; publicado → Postado. Cancelado não mexe.
+  const statusNovo = statusPeloAndamento(statusPost, liberada ? textoDe(liberada.properties?.['Tarefa']?.title).trim() : null, String(post.pagina.properties?.[env.notion.postProps.data]?.date?.start ?? ''));
+  let colunaStatus: string | null = null;
+  if (statusNovo && statusNovo !== statusPost) {
+    const sp = post.pagina.properties?.[env.notion.postProps.status];
+    post.pagina.properties[env.notion.postProps.status] = { id: sp?.id ?? 'status', type: 'status', status: { ...(sp?.status ?? {}), name: statusNovo } };
+    colunaStatus = statusNovo;
+    if (!mudou.some((m) => m.pg.id === post.pagina.id)) mudou.push({ base: 'posts' as Base, pg: post.pagina });
+  }
   for (const { base, pg } of mudou) {
-    await sb.from('notion_espelho').update({ pagina: pg, atualizado_em: new Date().toISOString() }).eq('id', pg.id);
+    const extra = colunaStatus && pg.id === post.pagina.id ? { status: colunaStatus } : {};
+    await sb.from('notion_espelho').update({ pagina: pg, atualizado_em: new Date().toISOString(), ...extra }).eq('id', pg.id);
     void base;
   }
+}
+
+const TAREFAS_DE_PAUTA = /^(cria[çc][ãa]o de pauta|aprova[çc][ãa]o \| (cria[çc][ãa]o de )?pauta|altera[çc][ãa]o \| pauta|bot[ãa]o produzir post)$/i;
+
+/**
+ * Status do post pela etapa: tarefa de pauta aberta → Pauta; Conferir Postagem (ou nada aberto)
+ * → Postado, ou Agendado se a data ainda não chegou; o resto → Em Produção.
+ * Cancelado e Ideia ficam como estão. Exportada pra correção em massa.
+ */
+export function statusPeloAndamento(atual: string, etapaAberta: string | null, dataPost: string): string | null {
+  if (atual === 'Cancelado' || atual === 'Ideia') return null;
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const dia = dataPost.slice(0, 10);
+  if (!etapaAberta || /^conferir postagem$/i.test(etapaAberta)) {
+    if (dia && dia > hoje) return atual === 'Agendado' ? null : 'Agendado';
+    return 'Postado';
+  }
+  if (TAREFAS_DE_PAUTA.test(etapaAberta)) return 'Pauta';
+  // Já agendado e só falta programar/conferir: mantém Agendado.
+  if (atual === 'Agendado' && /^programar$/i.test(etapaAberta)) return null;
+  return 'Em Produção';
 }

@@ -16,12 +16,13 @@ import type { EnvioHistorico, NotaHistorico, TarefaClienteHistorico } from '@/li
 // Status do post — só os chips de troca rápida (o atual fica preenchido)
 // ============================================================================
 
+// As mesmas opções do campo Status do post (Pauta → Em Produção → Agendado → Postado).
 const STATUS_OPCOES = [
-  'Em produção',
-  'Aprovação',
-  'Alteração',
+  'Pauta',
+  'Em Produção',
   'Agendado',
   'Postado',
+  'Cancelado',
 ] as const;
 
 type StatusChip = typeof STATUS_OPCOES[number];
@@ -32,9 +33,9 @@ function bucketDoStatus(status: string | null): StatusChip | null {
   if (!s) return null;
   if (s.includes('postado') || s.includes('publicado')) return 'Postado';
   if (s.includes('agendado') || s.includes('programad')) return 'Agendado';
-  if (s.includes('altera')) return 'Alteração';
-  if (s.includes('aprova')) return 'Aprovação';
-  return 'Em produção';
+  if (s.includes('cancel')) return 'Cancelado';
+  if (s.includes('pauta') || s.includes('ideia')) return 'Pauta';
+  return 'Em Produção';
 }
 
 function coresDoStatus(chip: StatusChip): { bg: string; fg: string } {
@@ -43,11 +44,11 @@ function coresDoStatus(chip: StatusChip): { bg: string; fg: string } {
       return { bg: 'var(--prazo-em-dia-soft)', fg: 'var(--prazo-em-dia)' };
     case 'Agendado':
       return { bg: 'var(--cal-agendado-soft)', fg: 'var(--cal-agendado)' };
-    case 'Alteração':
+    case 'Cancelado':
       return { bg: 'var(--prazo-atrasado-soft)', fg: 'var(--prazo-atrasado)' };
-    case 'Aprovação':
+    case 'Pauta':
       return { bg: 'var(--cal-aprovacao-soft)', fg: 'var(--cal-aprovacao)' };
-    case 'Em produção':
+    case 'Em Produção':
       return { bg: 'var(--prazo-hoje-soft)', fg: 'var(--prazo-hoje)' };
   }
 }

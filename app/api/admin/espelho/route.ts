@@ -170,6 +170,39 @@ export async function POST(req: Request) {
     for (let i = 0; i < ids.length; i += 8) await Promise.all(ids.slice(i, i + 8).map((id) => recalcularPost(id, true).catch(() => null)));
     return NextResponse.json({ recalculados: ids.length });
   }
+  // Status do post pelas tarefas: { statusPosts: 'ver' } lista o que mudaria; 'corrigir' aplica.
+  if (body?.statusPosts === 'ver' || body?.statusPosts === 'corrigir') {
+    const { calcularEtapa, statusPeloAndamento, recalcularPost: recalc } = await import('@/lib/espelho');
+    const { env } = await import('@/lib/env');
+    const posts: any[] = [];
+    let ult: string | null = null;
+    for (;;) {
+      let q = sb.from('notion_espelho').select('id,titulo,status,data_principal,pagina,rel_projeto').eq('base', 'posts').eq('arquivado', false).order('id').limit(500);
+      if (ult) q = q.gt('id', ult);
+      const { data } = await q;
+      posts.push(...(data ?? []));
+      if (!data || data.length < 500) break;
+      ult = data[data.length - 1].id;
+    }
+    const lista: any[] = [];
+    for (let i = 0; i < posts.length; i += 50) {
+      const lote = posts.slice(i, i + 50);
+      const { data: ts } = await sb.from('notion_espelho').select('rel_post,pagina').eq('base', 'tarefas').eq('arquivado', false).in('rel_post', lote.map((p) => p.id));
+      for (const p of lote) {
+        const tarefas = (ts ?? []).filter((t: any) => t.rel_post === p.id).map((t: any) => t.pagina);
+        if (!tarefas.length) continue;
+        const { liberada } = calcularEtapa(tarefas);
+        const etapa = liberada ? ((liberada.properties?.['Tarefa']?.title ?? []) as any[]).map((r) => r.plain_text ?? r.text?.content ?? '').join('').trim() : null;
+        const atual = p.pagina?.properties?.[env.notion.postProps.status]?.status?.name ?? p.status ?? '';
+        const novo = statusPeloAndamento(atual, etapa, String(p.data_principal ?? ''));
+        if (novo && novo !== atual) lista.push({ id: p.id, titulo: p.titulo, data: p.data_principal, projeto: p.rel_projeto, de: atual, para: novo, etapa: etapa ?? '(nada aberto)' });
+      }
+    }
+    if (body.statusPosts === 'corrigir') {
+      for (let i = 0; i < lista.length; i += 8) await Promise.all(lista.slice(i, i + 8).map((x) => recalc(x.id, true).catch(() => null)));
+    }
+    return NextResponse.json({ total: lista.length, lista });
+  }
   if (body?.rodar) {
     return NextResponse.json(await rodarEspelho(Math.min(Number(body.segundos) || 50, 270), true));
   }
