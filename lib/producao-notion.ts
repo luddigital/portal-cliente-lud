@@ -412,6 +412,16 @@ export async function aplicarTextoNaPagina(
   const escritos: CampoDeTexto[] = [];
   const semLugar: CampoDeTexto[] = [];
   const id = limpaId(paginaId);
+  // Copy que chega com o voice colado no fim ("Texto para gravação de Voice Over: …"):
+  // o voice vai pra caixa dele e o roteiro fica só com os takes.
+  if (typeof campos.copy === 'string') {
+    const m = campos.copy.match(/\n\s*\**\s*texto (para|pra) grava[çc][ãa]o( de voice ?over)?\s*\**\s*:?\s*\**\s*\n?/i);
+    if (m && m.index !== undefined) {
+      const voiceColado = campos.copy.slice(m.index + m[0].length).trim();
+      campos = { ...campos, copy: campos.copy.slice(0, m.index).trim() };
+      if (voiceColado && !(typeof campos.voice === 'string' && campos.voice.trim())) campos = { ...campos, voice: voiceColado };
+    }
+  }
   for (const c of CAMPOS_DE_TEXTO) {
     if (!(c in campos) || campos[c] === undefined) continue;
     const v = String(campos[c] ?? '').replace(/\r/g, '').trim();

@@ -203,6 +203,32 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ total: lista.length, lista });
   }
+  // Voice colado dentro do roteiro: { voiceNoRoteiro: 'ver' | 'corrigir', ids?: string[] }.
+  // Tira o "Texto para gravação…" do roteiro; o voice só vai pra caixa se ela estiver vazia
+  // (não apaga o que a cliente já editou lá).
+  if (body?.voiceNoRoteiro === 'ver' || body?.voiceNoRoteiro === 'corrigir') {
+    const { aplicarTextoNaPagina } = await import('@/lib/producao-notion');
+    const { lerTextoDeGravacao } = await import('@/lib/notion');
+    const ids: string[] = Array.isArray(body.ids) ? body.ids : [];
+    const out: any[] = [];
+    for (const pid of ids) {
+      const { data: cp } = await sb.from('conteudo_posts').select('roteiro,formato').eq('id', `lud_${pid.replace(/-/g, '')}`).maybeSingle();
+      const roteiro = String(cp?.roteiro ?? '');
+      const m = roteiro.match(/\n\s*\**\s*texto (para|pra) grava[çc][ãa]o( de voice ?over)?\s*\**\s*:?\s*\**\s*\n?/i);
+      const caixa = await lerTextoDeGravacao(pid).catch(() => null);
+      const item: any = { pid, temRoteiro: !!roteiro, separa: !!m, caixaComTexto: !!caixa };
+      if (m && m.index !== undefined && body.voiceNoRoteiro === 'corrigir') {
+        const copy = roteiro.slice(0, m.index).trim();
+        const voice = roteiro.slice(m.index + m[0].length).trim();
+        const campos: any = { copy };
+        if (!caixa && voice) campos.voice = voice;
+        item.r = await aplicarTextoNaPagina(pid, campos, cp?.formato ?? null).catch((e: any) => ({ erro: e?.message }));
+        await sb.from('conteudo_posts').update({ roteiro: copy }).eq('id', `lud_${pid.replace(/-/g, '')}`);
+      }
+      out.push(item);
+    }
+    return NextResponse.json({ out });
+  }
   if (body?.rodar) {
     return NextResponse.json(await rodarEspelho(Math.min(Number(body.segundos) || 50, 270), true));
   }
