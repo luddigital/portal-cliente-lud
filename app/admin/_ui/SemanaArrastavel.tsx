@@ -15,6 +15,8 @@ export type PostSemana = {
   fundo: string;
   cor: string;
   postado: boolean;
+  /** Post cancelado: aparece apagado e não arrasta. */
+  cancelado?: boolean;
 };
 
 /**
@@ -107,7 +109,7 @@ export function SemanaArrastavel({
               {doDia.map((p) => (
                 <div
                   key={p.id}
-                  draggable={!p.postado}
+                  draggable={!p.postado && !p.cancelado}
                   onDragStart={(e) => {
                     e.dataTransfer.setData('text/plain', p.id);
                     e.dataTransfer.effectAllowed = 'move';
@@ -117,13 +119,13 @@ export function SemanaArrastavel({
                     setArrastando(null);
                     setAlvo(null);
                   }}
-                  className={`group relative min-w-0 rounded-[10px] ${p.postado ? '' : 'cursor-grab active:cursor-grabbing'} ${arrastando === p.id ? 'opacity-40' : ''} ${salvando.has(p.id) ? 'animate-pulse' : ''}`}
+                  className={`group relative min-w-0 rounded-[10px] ${p.postado ? '' : 'cursor-grab active:cursor-grabbing'} ${arrastando === p.id || p.cancelado ? 'opacity-40' : ''} ${salvando.has(p.id) ? 'animate-pulse' : ''}`}
                   style={{ background: p.fundo, color: p.cor }}
                   title={p.postado ? undefined : 'Arraste pra outro dia pra mudar a data'}
                 >
                   <LinkPrevia postId={p.id} className="flex min-w-0 flex-col overflow-hidden rounded-[10px]">
                     <span className="flex min-w-0 flex-col gap-1 px-2 pb-1.5 pt-2 pr-5">
-                      <b className="line-clamp-2 text-[12px] leading-tight">{p.titulo}</b>
+                      <b className={`line-clamp-2 text-[12px] leading-tight ${p.cancelado ? 'line-through' : ''}`}>{p.titulo}</b>
                       <span className="text-[10.5px] font-bold">{salvando.has(p.id) ? 'Salvando…' : p.rotulo}</span>
                     </span>
                     {/* Cliente no rodapé do card (opção 10 do layout) */}
@@ -134,7 +136,7 @@ export function SemanaArrastavel({
                       <ArrobaProjeto handle={p.handle} className="truncate text-[10.5px] font-semibold" />
                     </span>
                   </LinkPrevia>
-                  {!p.postado && (
+                  {!p.postado && !p.cancelado && (
                     <button
                       type="button"
                       onClick={() => setEditando(editando === p.id ? null : p.id)}

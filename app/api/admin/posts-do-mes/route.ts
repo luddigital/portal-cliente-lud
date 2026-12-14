@@ -25,7 +25,7 @@ export async function GET(req: Request): Promise<Response> {
   if (mm < 1 || mm > 12) return NextResponse.json({ error: 'mes inválido' }, { status: 400 });
   const ultimo = new Date(Date.UTC(ano, mm, 0)).getUTCDate();
   try {
-    const posts = await listPostsNoIntervalo(`${mes}-01`, `${mes}-${String(ultimo).padStart(2, '0')}`);
+    const posts = await listPostsNoIntervalo(`${mes}-01`, `${mes}-${String(ultimo).padStart(2, '0')}`, { comCancelados: true });
     return NextResponse.json({ posts });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? 'erro' }, { status: 500 });

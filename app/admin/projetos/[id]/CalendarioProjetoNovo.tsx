@@ -119,7 +119,9 @@ export function CalendarioProjetoNovo({
     visao === 'semana'
       ? `${Number(semana[0].slice(8))} a ${Number(semana[6].slice(8))} de ${MESES[Number(semana[6].slice(5, 7)) - 1]}`
       : `${MESES[atual.mes - 1]} ${atual.ano}`;
-  const nPosts = visao === 'semana' ? semana.reduce((s, d) => s + doDia(d).length, 0) : doMes.length;
+  // Cancelado aparece apagado, mas não conta como post do mês.
+  const valer = (l: PostCalendario[]) => l.filter((p) => p.status !== 'Cancelado').length;
+  const nPosts = visao === 'semana' ? semana.reduce((s, d) => s + valer(doDia(d)), 0) : valer(doMes);
 
   // Arrastar o card pra outro dia muda a data do post (mantém o horário).
   const [arrastando, setArrastando] = useState<string | null>(null);
@@ -162,10 +164,12 @@ export function CalendarioProjetoNovo({
 
   function Chip({ p, curto = false }: { p: PostCalendario; curto?: boolean }) {
     const { rotulo: r, st } = statusDoPost(p);
+    const cancelado = p.status === 'Cancelado';
+    const arrasta = p.etapa !== 'publicado' && !cancelado;
     return (
       <button
         type="button"
-        draggable={p.etapa !== 'publicado'}
+        draggable={arrasta}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/plain', p.id);
           e.dataTransfer.effectAllowed = 'move';
@@ -177,10 +181,10 @@ export function CalendarioProjetoNovo({
         }}
         onClick={() => setPrevia(p.id)}
         title={`${p.titulo} · ${r}`}
-        className={`flex w-full min-w-0 flex-col gap-0.5 rounded-[10px] p-1.5 text-left ${p.etapa !== 'publicado' ? 'cursor-grab active:cursor-grabbing' : ''} ${arrastando === p.id ? 'opacity-40' : ''}`}
+        className={`flex w-full min-w-0 flex-col gap-0.5 rounded-[10px] p-1.5 text-left ${arrasta ? 'cursor-grab active:cursor-grabbing' : ''} ${arrastando === p.id || cancelado ? 'opacity-40' : ''}`}
         style={{ background: ST[st][0], color: ST[st][1] }}
       >
-        <b className={`${curto ? 'truncate text-[10.5px]' : 'line-clamp-2 text-[12px]'} leading-tight`}>{p.titulo}</b>
+        <b className={`${curto ? 'truncate text-[10.5px]' : 'line-clamp-2 text-[12px]'} leading-tight ${cancelado ? 'line-through' : ''}`}>{p.titulo}</b>
         {!curto && <span className="text-[10.5px] font-bold">{r}</span>}
       </button>
     );
@@ -193,6 +197,7 @@ export function CalendarioProjetoNovo({
     ['prog', 'falta programar'],
     ['info', 'programado ou conferir'],
     ['ok', 'postado'],
+    ['neu', 'cancelado'],
   ];
 
   return (
@@ -293,7 +298,7 @@ export function CalendarioProjetoNovo({
               const { rotulo: r, st } = statusDoPost(p);
               const passado = iso < hojeIso;
               return (
-                <button key={p.id} type="button" onClick={() => setPrevia(p.id)} className="flex items-center gap-3 border-t border-[#F4F4F5] py-2.5 text-left first:border-t-0">
+                <button key={p.id} type="button" onClick={() => setPrevia(p.id)} className={`flex items-center gap-3 border-t border-[#F4F4F5] py-2.5 text-left first:border-t-0 ${p.status === 'Cancelado' ? 'opacity-45' : ''}`}>
                   <span className={`w-[52px] shrink-0 text-[13px] font-extrabold ${passado ? 'text-[#8A8A90]' : ''}`}>{iso.slice(8)}/{iso.slice(5, 7)}</span>
                   <span className="w-[34px] shrink-0 text-[12px] font-bold text-[#636369]">{iso === hojeIso ? 'HOJE' : DIAS[dow(iso)]}</span>
                   <span className="min-w-0 flex-1 truncate text-[13.5px] font-bold">{p.titulo}</span>

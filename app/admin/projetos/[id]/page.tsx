@@ -606,6 +606,7 @@ async function SobreProjeto({ d, postsDoMes, clienteId, grupos, combinado }: { d
   const cliente = clientes.find((c) => (clienteId && c.id.replace(/-/g, '') === clienteId.replace(/-/g, '')) || c.nome.trim().toLowerCase() === (d.clienteNome ?? '').trim().toLowerCase());
   const porDia = [0, 0, 0, 0, 0, 0, 0];
   for (const p of postsDoMes) {
+    if (p.status === 'Cancelado') continue;
     const [y, m, dd] = p.data.slice(0, 10).split('-').map(Number);
     porDia[(new Date(Date.UTC(y, m - 1, dd)).getUTCDay() + 6) % 7] += 1;
   }
@@ -1144,7 +1145,7 @@ async function ProjetoShell({
   const hoje = hojeEmSaoPaulo();
   const [d, postsDoMes, noPortal, customizacao, grupos, capaNotion, todos, postsPorMes] = await Promise.all([
     getProjetoDetalhe(id),
-    listPostsDoMes([id], year, month).catch(() => [] as PostCalendario[]),
+    listPostsDoMes([id], year, month, { comCancelados: true }).catch(() => [] as PostCalendario[]),
     projetoDoPortal(id),
     lerCustomizacaoProjeto(id).catch(() => null),
     getGruposWhatsappDoProjeto(id).catch(() => []),

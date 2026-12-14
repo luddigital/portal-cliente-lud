@@ -24,7 +24,7 @@ export async function GET(req: Request, { params }: { params: { id: string } }):
   const month = Number(m[2]);
   if (month < 1 || month > 12) return NextResponse.json({ error: 'mes inválido' }, { status: 400 });
   try {
-    const posts = await listPostsDoMes([params.id], year, month);
+    const posts = await listPostsDoMes([params.id], year, month, { comCancelados: true });
     return NextResponse.json({ posts });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message ?? 'erro' }, { status: 500 });

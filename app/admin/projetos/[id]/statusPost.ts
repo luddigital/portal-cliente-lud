@@ -17,6 +17,7 @@ const COR_ST: Record<PostCalendario['cor'], St> = {
 
 export function statusDoPost(p: PostCalendario): { rotulo: string; st: St } {
   const limpo = (x: string | null | undefined) => (x ?? '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  if (p.status === 'Cancelado') return { rotulo: 'Cancelado', st: 'neu' };
   if (p.etapa === 'publicado') return { rotulo: 'Postado', st: 'ok' };
   const geral = limpo(p.statusGeral);
   const texto = geral || (p.etapa === 'rascunho' ? limpo(p.status) || 'Sem status' : p.etapaLabel);

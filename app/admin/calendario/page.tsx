@@ -57,7 +57,7 @@ export default async function CalendarioAdminPage({
     listAllProjetos().then((all) =>
       all.filter((p) => SERVICOS_SOCIAL.has(classificarProjeto(p.nome))),
     ),
-    listPostsNoIntervalo(ymd(inicio), ymd(fim)),
+    listPostsNoIntervalo(ymd(inicio), ymd(fim), { comCancelados: true }),
   ]);
 
   const paramProjeto = searchParams.projetoId?.trim();
@@ -98,7 +98,7 @@ async function Macro() {
     listAllProjetos()
       .then((all) => all.filter((p) => ['Instagram', 'TikTok'].includes(classificarProjeto(p.nome))))
       .catch(() => []),
-    listPostsNoIntervalo(`${meses[0]}-01`, fimUltimo).catch(() => []),
+    listPostsNoIntervalo(`${meses[0]}-01`, fimUltimo, { comCancelados: true }).catch(() => []),
   ]);
   const doFeed = posts.filter((p) => !ehStoriesDirecionamento(p));
   const fotos = new Map(

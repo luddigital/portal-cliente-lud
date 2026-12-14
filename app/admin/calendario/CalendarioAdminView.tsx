@@ -28,7 +28,7 @@ function PostCardLink({ p }: { p: PostCalendario }) {
     // Post abre a prévia primeiro (regra do admin).
     <LinkPrevia
       postId={p.id}
-      className="group block rounded-[6px] border border-[rgba(0,0,0,0.09)] bg-white px-2 py-1.5 transition-colors duration-150 hover:bg-[rgba(55,53,47,0.05)] hover:border-[rgba(0,0,0,0.14)]"
+      className={`group block rounded-[6px] border border-[rgba(0,0,0,0.09)] bg-white px-2 py-1.5 transition-colors duration-150 hover:bg-[rgba(55,53,47,0.05)] hover:border-[rgba(0,0,0,0.14)] ${p.status === 'Cancelado' ? 'opacity-40' : ''}`}
     >
       <div className="line-clamp-2 text-[12.5px] leading-[1.35] text-[#37352F]">
         {p.titulo}

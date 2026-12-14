@@ -24,6 +24,7 @@ const COR_ST: Record<PostCalendario['cor'], St> = {
 function statusDoPost(p: PostCalendario): { rotulo: string; st: St } {
   // Sem emoji e com a palavra do Notion ("Postado"), pra todos os cards ficarem iguais.
   const limpo = (x: string | null | undefined) => (x ?? '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  if (p.status === 'Cancelado') return { rotulo: 'Cancelado', st: 'neu' };
   if (p.etapa === 'publicado') return { rotulo: 'Postado', st: 'ok' };
   const geral = limpo(p.statusGeral);
   const texto = geral || (p.etapa === 'rascunho' ? limpo(p.status) || 'Sem status' : p.etapaLabel);
@@ -51,7 +52,7 @@ export async function montarSemana(deslocamento: number): Promise<SemanaHome> {
   const dow = (new Date(hoje + 'T12:00:00Z').getUTCDay() + 6) % 7;
   const seg = somaDias(hoje, -dow + 7 * deslocamento);
   const dias = Array.from({ length: 7 }, (_, k) => somaDias(seg, k));
-  const lidos = await listPostsNoIntervalo(dias[0], dias[6]).catch(() => null);
+  const lidos = await listPostsNoIntervalo(dias[0], dias[6], { comCancelados: true }).catch(() => null);
   const fim = dias[6];
   const mes = (d: string) => new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' }).format(new Date(d + 'T12:00:00Z'));
   const rotulo =
@@ -73,6 +74,7 @@ export async function montarSemana(deslocamento: number): Promise<SemanaHome> {
         fundo: ST[st][0],
         cor: ST[st][1],
         postado: p.etapa === 'publicado' || r === 'Postado',
+        cancelado: p.status === 'Cancelado',
       };
     });
   return { deslocamento, hoje, dias, rotulo, erro: lidos === null, posts };

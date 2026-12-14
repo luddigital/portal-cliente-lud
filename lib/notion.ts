@@ -2752,11 +2752,26 @@ async function getFormatoMap(): Promise<Map<string, { name: string; tipo: 'post'
 
 const _listPostsDoMesCached = cacheComReserva(
   medido('posts do mês', listPostsDoMesUncached),
-  ['posts-do-mes-v4-agendado'],
+  ['posts-do-mes-v5-cancelados'],
   { revalidate: 300, tags: [TAG_POSTS] },
 );
 
+/** Post cancelado (não vai ser postado). Só o calendário da Lud. mostra, apagado. */
+export function postCancelado(p: { status?: string | null }): boolean {
+  return p.status === 'Cancelado';
+}
+
 export async function listPostsDoMes(
+  projetoIds: string[],
+  year: number,
+  month: number,
+  opcoes: { comCancelados?: boolean } = {},
+): Promise<PostCalendario[]> {
+  const todos = await listPostsDoMesComTudo(projetoIds, year, month);
+  return opcoes.comCancelados ? todos : todos.filter((p) => !postCancelado(p));
+}
+
+async function listPostsDoMesComTudo(
   projetoIds: string[],
   year: number,
   month: number,
@@ -2890,7 +2905,8 @@ async function listPostsDoMesUncached(
       if (!data) continue;
 
       const status = getProp(page, env.notion.postProps.status)?.status?.name ?? null;
-      if (status === 'Cancelado' || status === 'Excluída') continue;
+      // Cancelado entra (o calendário da Lud. mostra apagado); quem não quer, filtra no wrapper.
+      if (status === 'Excluída') continue;
 
       const titleProp = Object.values(page.properties).find((p: any) => p.type === 'title') as any;
       const formatoInfo = formatoPorPostId.get(page.id) ?? null;
@@ -3019,7 +3035,8 @@ async function listPostsNoIntervaloUncached(
       if (!data) continue;
 
       const status = getProp(page, env.notion.postProps.status)?.status?.name ?? null;
-      if (status === 'Cancelado' || status === 'Excluída') continue;
+      // Cancelado entra (o calendário da Lud. mostra apagado); quem não quer, filtra no wrapper.
+      if (status === 'Excluída') continue;
 
       const titleProp = Object.values(page.properties).find(
         (p: any) => p.type === 'title',
@@ -3098,11 +3115,20 @@ async function listPostsNoIntervaloUncached(
 
 const _listPostsNoIntervaloCached = cacheComReserva(
   medido('posts do período', listPostsNoIntervaloUncached),
-  ['posts-intervalo-v5-prazo'],
+  ['posts-intervalo-v6-cancelados'],
   { revalidate: 300, tags: [TAG_POSTS] },
 );
 
 export async function listPostsNoIntervalo(
+  onOrAfter: string,
+  onOrBefore: string,
+  opcoes: { comCancelados?: boolean } = {},
+): Promise<PostCalendario[]> {
+  const todos = await listPostsNoIntervaloComTudo(onOrAfter, onOrBefore);
+  return opcoes.comCancelados ? todos : todos.filter((p) => !postCancelado(p));
+}
+
+async function listPostsNoIntervaloComTudo(
   onOrAfter: string,
   onOrBefore: string,
 ): Promise<PostCalendario[]> {

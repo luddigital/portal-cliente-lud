@@ -148,7 +148,7 @@ export function CalendarioGeral({
                       }}
                       onMouseLeave={() => setHover(null)}
                       aria-label={`${c?.handle ?? ''} · ${p.titulo} · ${rotulo}`}
-                      className="flex w-full min-w-0 items-center gap-1.5 rounded-[8px] px-1.5 py-1 text-left"
+                      className={`flex w-full min-w-0 items-center gap-1.5 rounded-[8px] px-1.5 py-1 text-left ${p.status === 'Cancelado' ? 'line-through opacity-40' : ''}`}
                       style={{ background: ST[st][0], color: ST[st][1] }}
                     >
                       {c?.foto ? (
