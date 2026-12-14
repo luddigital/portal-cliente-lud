@@ -75,6 +75,7 @@ export async function POST(
       name: nome,
       mimeType,
       size: tamanho,
+      origem: req.headers.get('origin') ?? new URL(req.url).origin,
     });
 
     return NextResponse.json({

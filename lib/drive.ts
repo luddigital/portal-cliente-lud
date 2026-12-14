@@ -174,6 +174,9 @@ export async function criarUploadSession(opts: {
   name: string;
   mimeType: string;
   size: number;
+  /** Endereço do site que vai mandar o arquivo. O Google só aceita o envio
+   *  direto do navegador (CORS) se a sessão for criada com esse Origin. */
+  origem?: string | null;
 }): Promise<{ uploadUrl: string; nomeFinal: string }> {
   const nomeFinal = sanitize(opts.name);
   const auth = new google.auth.OAuth2(env.drive.clientId, env.drive.clientSecret);
@@ -190,6 +193,7 @@ export async function criarUploadSession(opts: {
         'Content-Type': 'application/json; charset=UTF-8',
         'X-Upload-Content-Type': opts.mimeType || 'application/octet-stream',
         'X-Upload-Content-Length': String(opts.size),
+        ...(opts.origem ? { Origin: opts.origem } : {}),
       },
       body: JSON.stringify({
         name: nomeFinal,
