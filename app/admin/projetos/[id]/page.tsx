@@ -627,12 +627,9 @@ async function SobreProjeto({ d, postsDoMes, clienteId, grupos, combinado }: { d
       </div>
       <div className={CARTAO}>
         <span className={ROT}>{ponto('info')}Informações</span>
-        <span className="flex flex-wrap items-baseline gap-1.5">
-          <b className="text-[17px] text-[#111113]">
-            {combinado.postsPorMes != null ? `${combinado.postsPorMes} ${combinado.postsPorMes === 1 ? 'post' : 'posts'} por mês` : 'posts por mês não preenchido'}
-          </b>
-          {combinado.postsPorMes != null && <span className="text-[11px]">combinado no contrato</span>}
-        </span>
+        <b className="text-[17px] text-[#111113]">
+          {combinado.postsPorMes != null ? `${combinado.postsPorMes} ${combinado.postsPorMes === 1 ? 'post' : 'posts'}/mês` : 'Posts/mês: —'}
+        </b>
         {combinado.diasFixos.length > 0 ? (
           <span className="flex gap-1">
             {LETRA_DIA.map((l, i) => {
@@ -661,9 +658,8 @@ async function SobreProjeto({ d, postsDoMes, clienteId, grupos, combinado }: { d
         <span className="text-[12px]">
           {combinado.diasFixos.length
             ? [1, 2, 3, 4, 5, 6, 0].filter((d) => combinado.diasFixos.includes(d)).map((d) => NOME_DIA[d]).join(', ').replace(/, ([^,]*)$/, ' e $1')
-            : 'dias fixos não preenchidos (Editar projeto)'}
-          {' · '}
-          {horario ? `sempre às ${horario} (horário de Brasília)` : 'horário não preenchido (campo Time)'}
+            : 'Sem dias fixos'}
+          {horario ? `, às ${horario}` : ''}
         </span>
       </div>
       <div className={CARTAO}>
