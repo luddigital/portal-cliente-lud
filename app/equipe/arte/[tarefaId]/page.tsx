@@ -322,11 +322,11 @@ export default async function TarefaArtePage({ params, searchParams }: { params:
                   {cards.map((c, i) => (
                     <article
                       key={i}
-                      className={`flex flex-col gap-2 rounded-[14px] border px-4 py-3.5 ${cardMudou(i) ? 'border-[#E8C547] bg-[#FFFBEA]' : 'border-[#EDEDEF] bg-[#FCFCFC]'} ${destacar && !cardMudou(i) ? 'opacity-50' : ''}`}
+                      className={`flex flex-col gap-2 rounded-[14px] border px-4 py-3.5 ${cardMudou(i) ? 'border-[#F0A35E] bg-[#FFF4EA]' : 'border-[#EDEDEF] bg-[#FCFCFC]'} ${destacar && !cardMudou(i) ? 'opacity-50' : ''}`}
                     >
                       <Rotulo>
                         {c.rotulo.toUpperCase()}
-                        {cardMudou(i) && <span className="ml-2 rounded-full bg-[#FFF1B8] px-2 py-px text-[10px] text-[#5C4A00]">MUDOU</span>}
+                        {cardMudou(i) && <span className="ml-2 rounded-full bg-[#FFE0C2] px-2 py-px text-[10px] text-[#8A3B00]">MUDOU</span>}
                       </Rotulo>
                       {c.texto.map((x, k) => {
                         const tr = trechos(i, k, x);
@@ -335,7 +335,7 @@ export default async function TarefaArtePage({ params, searchParams }: { params:
                             {tr
                               ? tr.map((p, z) =>
                                   p.novo ? (
-                                    <mark key={z} className="rounded-[3px] bg-[#FFE27A] px-[1px] text-inherit">
+                                    <mark key={z} className="rounded-[3px] bg-[#FFC48A] px-[1px] text-inherit">
                                       {p.t}
                                     </mark>
                                   ) : (
@@ -367,7 +367,7 @@ export default async function TarefaArtePage({ params, searchParams }: { params:
                     {destacar && legendaAntes && textoMudou(legendaAntes, legenda)
                       ? diffPalavras(legendaAntes, legenda).map((p, z) =>
                           p.novo ? (
-                            <mark key={z} className="rounded-[3px] bg-[#FFE27A] px-[1px] text-inherit">
+                            <mark key={z} className="rounded-[3px] bg-[#FFC48A] px-[1px] text-inherit">
                               {p.t}
                             </mark>
                           ) : (
