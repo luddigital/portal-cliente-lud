@@ -3,6 +3,16 @@ import { ArrobaProjeto } from './Avatares';
 
 import { useEffect, useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import { ST } from './lud';
+
+const LEGENDA: [string, string][] = [
+  [ST.cheg[2], 'em produção (Lud.)'],
+  [ST.hoje[2], 'com o cliente'],
+  [ST.atr[2], 'em alteração'],
+  [ST.prog[2], 'falta programar'],
+  [ST.info[2], 'programado ou conferir'],
+  [ST.ok[2], 'postado'],
+];
 import { LinkPrevia } from '../_components/LinkPrevia';
 
 export type PostSemana = {
@@ -169,6 +179,15 @@ export function SemanaArrastavel({
             </div>
           );
         })}
+      </div>
+      {/* Legenda das cores (a mesma do calendário do projeto). */}
+      <div className="mt-3 flex flex-wrap gap-3.5 text-[12px] text-[#46464B]">
+        {LEGENDA.map(([cor, t]) => (
+          <span key={t} className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ background: cor }} />
+            {t}
+          </span>
+        ))}
       </div>
     </>
   );
