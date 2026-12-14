@@ -4332,6 +4332,55 @@ export async function pedirAlteracao(tarefaId: string, comentario: string): Prom
 }
 
 
+/**
+ * Cliente cancela o post na hora da aprovação: o post vira "Cancelado",
+ * as tarefas abertas dele saem da fila (Excluída), a publicação automática
+ * no Instagram é tirada da fila e fica um comentário no post com o motivo.
+ */
+export async function cancelarPostPeloCliente(tarefaId: string, motivo: string, quem: string): Promise<{ postId: string }> {
+  const data = await getTarefaComPost(tarefaId);
+  if (!data) throw new Error('tarefa não encontrada');
+  const postId = comTracos(data.tarefa.postId);
+  const agoraIso = new Date().toISOString();
+
+  await atualizarStatusPost(postId, 'Cancelado');
+
+  const sb = await supabaseAdmin();
+  const { data: abertas } = await sb
+    .from('notion_espelho')
+    .select('id')
+    .eq('base', 'tarefas')
+    .eq('arquivado', false)
+    .eq('rel_post', postId)
+    .in('status', ['Iniciar', 'Em Andamento']);
+  for (const t of abertas ?? []) {
+    try {
+      await notion.pages.update({
+        page_id: t.id,
+        properties: {
+          [env.notion.taskProps.status]: { status: { name: 'Excluída' } },
+          [env.notion.taskProps.finalizada]: { date: { start: agoraIso, time_zone: 'America/Sao_Paulo' } },
+        },
+      });
+    } catch (err: any) {
+      console.error('[cancelarPost] falhou fechar tarefa', t.id, err?.message);
+    }
+  }
+  // Garante o "Cancelado" no fim (o recálculo das tarefas não mexe em post cancelado).
+  await atualizarStatusPost(postId, 'Cancelado');
+
+  // Tira da fila de publicação automática.
+  await sb
+    .from('programacao_config')
+    .update({ ig_status: 'cancelado' })
+    .in('post_id', [postId, postId.replace(/-/g, '')])
+    .eq('ig_status', 'na_fila');
+
+  const m = motivo.trim();
+  await comentarPost(postId, `❌ Post cancelado pelo cliente (${quem}). Não vai ser postado.${m ? `\n\nMotivo: ${m}` : ''}`);
+  return { postId };
+}
+
 
 export type TipoAlteracao = 'arte' | 'copy';
 const BASE_DA_ALTERACAO: Record<TipoAlteracao, string> = {

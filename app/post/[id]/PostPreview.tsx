@@ -13,7 +13,7 @@ export type PreviewArquivo = {
   isFolder: boolean;
 };
 
-type Modo = 'idle' | 'aprovando' | 'pedindoAlteracao' | 'comentando';
+type Modo = 'idle' | 'aprovando' | 'pedindoAlteracao' | 'comentando' | 'cancelando';
 
 function isImage(mime: string, name: string): boolean {
   if (mime.startsWith('image/')) return true;
@@ -129,7 +129,10 @@ export function PostPreview({
   const [loading, setLoading] = useState(false);
   const [modo, setModo] = useState<Modo>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<'aprovado' | 'alteracao' | null>(null);
+  const [done, setDone] = useState<'aprovado' | 'alteracao' | 'cancelado' | null>(null);
+  // Cancelar o post (não vai mais ser postado): pede confirmação antes.
+  const [confirmandoCancelar, setConfirmandoCancelar] = useState(false);
+  const [motivoCancelar, setMotivoCancelar] = useState('');
 
   // Status do rascunho: 'limpo' | 'salvando' | 'salvo' | 'erro'
   const [statusRascunho, setStatusRascunho] = useState<
@@ -323,6 +326,31 @@ export function PostPreview({
       if (!res.ok) throw new Error(data.error ?? `Erro ${res.status}`);
       limparRascunho();
       setDone('aprovado');
+      setTimeout(() => router.push(voltarPara), 1800);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+      setModo('idle');
+    }
+  }
+
+  async function cancelarPost() {
+    if (!tarefaId) return;
+    setLoading(true);
+    setError(null);
+    setModo('cancelando');
+    try {
+      const res = await fetch(`/api/tarefas/${tarefaId}/cancelar`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ motivo: motivoCancelar.trim() || comentarioFinal || undefined }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? `Erro ${res.status}`);
+      limparRascunho();
+      setConfirmandoCancelar(false);
+      setDone('cancelado');
       setTimeout(() => router.push(voltarPara), 1800);
     } catch (e: any) {
       setError(e.message);
@@ -749,12 +777,18 @@ export function PostPreview({
           {done ? (
             <div className="text-center">
               <div className="text-[14px] font-semibold text-ink">
-                {done === 'aprovado' ? '✅ Aprovado pelo cliente' : '🔁 Alteração solicitada'}
+                {done === 'aprovado'
+                  ? '✅ Aprovado pelo cliente'
+                  : done === 'cancelado'
+                    ? '🚫 Post cancelado'
+                    : '🔁 Alteração solicitada'}
               </div>
               <p className="mt-1 text-[12px] text-mauve">
                 {done === 'aprovado'
                   ? 'A gente segue daqui.'
-                  : 'A gente vai ajustar e te avisa quando estiver pronto.'}
+                  : done === 'cancelado'
+                    ? 'Ele não vai mais ser postado.'
+                    : 'A gente vai ajustar e te avisa quando estiver pronto.'}
               </p>
               <p className="mt-2 text-[11px] text-t3">
                 {voltarPara === '/' ? 'Voltando pro dashboard…' : 'Voltando pra etapa…'}
@@ -765,6 +799,53 @@ export function PostPreview({
               const temComentario =
                 marcacoes.length > 0 || comentarioGeral.trim() !== '';
               const totalMarcs = marcacoes.length;
+              const blocoCancelar = confirmandoCancelar ? (
+                <div
+                  className="mt-3 space-y-2 rounded-lg border px-3 py-3"
+                  style={{ borderColor: 'var(--prazo-atrasado)', background: 'var(--prazo-atrasado-soft)' }}
+                >
+                  <p className="text-[12px] font-semibold" style={{ color: 'var(--prazo-atrasado)' }}>
+                    Cancelar este post? Ele não vai mais ser postado.
+                  </p>
+                  <textarea
+                    value={motivoCancelar}
+                    onChange={(e) => setMotivoCancelar(e.target.value)}
+                    rows={2}
+                    placeholder="Quer contar o motivo? (opcional)"
+                    className="w-full rounded-md border border-[rgba(21,21,33,0.12)] bg-white px-2.5 py-2 text-[13px] outline-none"
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmandoCancelar(false)}
+                      disabled={loading}
+                      className="btn-ghost w-full justify-center"
+                    >
+                      Voltar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelarPost}
+                      disabled={loading}
+                      className="btn-primary w-full justify-center"
+                      style={{ background: 'var(--prazo-atrasado)' }}
+                    >
+                      {modo === 'cancelando' ? 'Cancelando…' : 'Sim, cancelar post'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmandoCancelar(true)}
+                    disabled={loading}
+                    className="text-[12px] font-medium text-t3 underline-offset-2 hover:underline"
+                  >
+                    Não quero mais esse post · cancelar
+                  </button>
+                </div>
+              );
               if (aprovacaoColaborativa) {
                 // Modo TKRA: vários da equipe podem opinar; só Aprovar/Reprovar fecham.
                 return (
@@ -814,6 +895,7 @@ export function PostPreview({
                         {modo === 'pedindoAlteracao' ? 'Enviando…' : '✏️ Reprovar'}
                       </button>
                     </div>
+                    {blocoCancelar}
                   </div>
                 );
               }
@@ -881,6 +963,7 @@ export function PostPreview({
                             : 'Pedir alteração'}
                       </button>
                     </div>
+                    {blocoCancelar}
                   </div>
                 </div>
               );
