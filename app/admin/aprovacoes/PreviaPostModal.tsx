@@ -5,6 +5,7 @@ import { ArrobaProjeto } from '../_ui/Avatares';
 import { ComentariosLud } from '@/app/post/[id]/ComentariosLud';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
+import { diffPalavras } from '@/lib/diffPalavras';
 import { useRouter } from 'next/navigation';
 import { compararNoFluxo } from '@/lib/etapas-projeto';
 import type { TarefaDoPost } from '@/lib/notion';
@@ -62,6 +63,8 @@ type Preview = {
   roteiro?: string | null;
   cards?: string | null;
   /** Seções da página do Notion (ideia, briefing, referências, informações, materiais, voice over, roteiro…). */
+  /** Copy antes da última mudança (até 10 dias): o que mudou aparece em laranja. */
+  antes?: { copy: string; legenda: string; quando: string } | null;
   secoes?: { titulo: string; linhas: { tipo: 'p' | 'li' | 'ol' | 'arq'; texto: string; destaque?: boolean; negrito?: boolean; url?: string; arq?: 'imagem' | 'video' | 'audio' | 'link' | 'outro' }[] }[];
 };
 
@@ -251,13 +254,42 @@ function textoDaSecao(s: Secao): string {
     })
     .join('\n');
 }
-function SecaoPlana({ s, id, postId }: { s: Secao; id: string; postId?: string }) {
+/** Texto da seção antes da última mudança da copy (só Copy/Roteiro e Legenda). */
+function antesDaSecao(titulo: string, antes: Preview['antes']): string | undefined {
+  if (!antes) return undefined;
+  const campo = campoDaSecao(titulo);
+  if (campo === 'copy') return antes.copy || undefined;
+  if (campo === 'legenda') return antes.legenda || undefined;
+  return undefined;
+}
+const soEspaco = (t: string) => t.replace(/\s+/g, ' ').trim();
+/** A linha é nova ou mudou em relação ao texto anterior? */
+const linhaMudou = (antes: string | undefined, t: string) => !!antes && !!soEspaco(t) && !soEspaco(antes).includes(soEspaco(t));
+/** Linha com o que mudou em laranja (igual à página da arte). */
+function ComRealce({ antes, texto }: { antes?: string; texto: string }) {
+  if (!linhaMudou(antes, texto)) return <>{comLinks(texto)}</>;
+  return (
+    <>
+      {diffPalavras(antes!, texto).map((p, z) =>
+        p.novo ? (
+          <mark key={z} className="rounded-[3px] bg-[#FFC48A] px-[1px] text-inherit">
+            {p.t}
+          </mark>
+        ) : (
+          <span key={z}>{p.t}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function SecaoPlana({ s, id, postId, antes }: { s: Secao; id: string; postId?: string; antes?: string }) {
   const campo = campoDaSecao(s.titulo);
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  if (!postId || !campo) return <SecaoPlanaLeitura s={s} id={id} />;
+  if (!postId || !campo) return <SecaoPlanaLeitura s={s} id={id} antes={antes} />;
   async function salvar() {
     setSalvando(true);
     setErro(null);
@@ -312,12 +344,13 @@ function SecaoPlana({ s, id, postId }: { s: Secao; id: string; postId?: string }
       >
         ✎ Editar
       </button>
-      <SecaoPlanaLeitura s={s} id={id} />
+      <SecaoPlanaLeitura s={s} id={id} antes={antes} />
     </div>
   );
 }
-function SecaoPlanaLeitura({ s, id }: { s: Secao; id: string }) {
+function SecaoPlanaLeitura({ s, id, antes }: { s: Secao; id: string; antes?: string }) {
   const linhas = linhasVisiveis(s);
+  const mudou = !!antes && linhas.some((l) => l.tipo !== 'arq' && linhaMudou(antes, l.texto));
   if (!linhas.length)
     return (
       <section id={id} className="flex scroll-mt-4 flex-col gap-3 border-t border-[#F0F0F2] py-6 first:border-0 first:pt-0">
@@ -359,7 +392,9 @@ function SecaoPlanaLeitura({ s, id }: { s: Secao; id: string }) {
       blocos.push(
         <Tag key={k} className={`flex flex-col gap-1 pl-5 text-[13px] leading-[1.5] text-[#2C2C30] ${l.tipo === 'ol' ? 'list-decimal' : 'list-disc'}`}>
           {grupo.map((g, j) => (
-            <li key={j}>{comLinks(g.texto)}</li>
+            <li key={j}>
+              <ComRealce antes={antes} texto={g.texto} />
+            </li>
           ))}
         </Tag>,
       );
@@ -377,7 +412,7 @@ function SecaoPlanaLeitura({ s, id }: { s: Secao; id: string }) {
     if ((l.negrito && !r?.resto) || (r && !r.resto)) {
       blocos.push(
         <span key={k} className="mt-1 text-[13px] font-extrabold text-[#111113]">
-          {(r?.rotulo ?? l.texto).replace(/:$/, '')}
+          <ComRealce antes={antes} texto={(r?.rotulo ?? l.texto).replace(/:$/, '')} />
         </span>,
       );
       continue;
@@ -388,17 +423,20 @@ function SecaoPlanaLeitura({ s, id }: { s: Secao; id: string }) {
       <p key={k} className="text-[13.5px] leading-[1.55] text-[#2C2C30]">
         {r && r.rotulo.length <= 28 && !repete ? (
           <>
-            <b className="font-bold text-[#111113]">{r.rotulo}:</b> {comLinks(r.resto)}
+            <b className="font-bold text-[#111113]">{r.rotulo}:</b> <ComRealce antes={antes} texto={r.resto} />
           </>
         ) : (
-          comLinks(repete ? r!.resto : l.texto)
+          <ComRealce antes={antes} texto={repete ? r!.resto : l.texto} />
         )}
       </p>,
     );
   }
   return (
     <section id={id} className="flex min-w-0 scroll-mt-4 flex-col gap-2.5 break-words border-t border-[#F0F0F2] py-6 [overflow-wrap:anywhere] first:border-0 first:pt-0">
-      <TituloSecao titulo={s.titulo} />
+      <TituloSecao
+        titulo={s.titulo}
+        direita={mudou ? <span className="rounded-full bg-[#FFE0C2] px-2 py-px text-[10px] text-[#8A3B00]">MUDOU · em laranja</span> : undefined}
+      />
       {blocos}
     </section>
   );
@@ -1724,6 +1762,9 @@ export function PreviaPostModal({
                         <section className="flex flex-col gap-2.5 rounded-[16px] border border-[#E9E9EB] p-4">
                           <div className="flex items-center gap-2.5 text-[14.5px] font-extrabold">
                             <span className="w-5 text-center">✍️</span>Legenda
+                            {preview.legenda && preview.antes?.legenda && preview.legenda.split('\n').some((l) => linhaMudou(preview.antes!.legenda, l)) && (
+                              <span className="rounded-full bg-[#FFE0C2] px-2 py-px text-[10px] text-[#8A3B00]">MUDOU</span>
+                            )}
                             {preview.legenda && (
                               <span className="ml-auto flex items-center gap-3">
                                 <AjustarCopyClaude
@@ -1745,7 +1786,17 @@ export function PreviaPostModal({
                           </div>
                           {preview.legenda ? (
                             <>
-                              <p className="whitespace-pre-line text-[13.5px] leading-[1.55] text-[#111113]">{preview.legenda.replace(/(\s*#[\p{L}0-9_]+)+\s*$/u, '')}</p>
+                              <p className="whitespace-pre-line text-[13.5px] leading-[1.55] text-[#111113]">
+                                {preview.legenda
+                                  .replace(/(\s*#[\p{L}0-9_]+)+\s*$/u, '')
+                                  .split('\n')
+                                  .map((linha, z, todas) => (
+                                    <span key={z}>
+                                      <ComRealce antes={preview.antes?.legenda || undefined} texto={linha} />
+                                      {z < todas.length - 1 ? '\n' : ''}
+                                    </span>
+                                  ))}
+                              </p>
                               {hashtags.length > 0 && (
                                 <span className="flex flex-wrap gap-1.5">
                                   {hashtags.map((h) => (
@@ -1857,7 +1908,7 @@ export function PreviaPostModal({
                               drive={aprovandoMateriais && temArquivoDeMaterial ? [] : temArquivoDeMaterial ? preview.materiais! : sec.linhas.some((l) => /aba post|j[áa] envi/i.test(l.texto)) ? preview.arquivos : []}
                             />
                           ) : (
-                            <SecaoPlana key={k} s={sec} id={idSec(k)} postId={preview.demanda !== undefined ? postId : undefined} />
+                            <SecaoPlana key={k} s={sec} id={idSec(k)} postId={preview.demanda !== undefined ? postId : undefined} antes={antesDaSecao(sec.titulo, preview.antes)} />
                           ),
                         )}
                       </div>

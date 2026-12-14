@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
 import { getProjetoColaborativoMap, lerSecoesDoPost, lerCopyDoPost, lerInfoDoPostEsteira, getHorarioDoProjeto, getPostComDetalhes, getProjetoNome, lerComentariosDoPost, listColaboradores, listarTarefasDoPost } from '@/lib/notion';
-import { lerHistoricoComunicacao } from '@/lib/supabase';
+import { lerHistoricoComunicacao, supabaseAdmin } from '@/lib/supabase';
 import { notasDoPost, tarefasClienteDoHistorico } from '@/lib/historico-post';
 import { compararNoFluxo } from '@/lib/etapas-projeto';
 import { extractDriveFileId, extractDriveFolderId, listFolderFiles, listarMateriaisDoPost } from '@/lib/drive';
@@ -141,6 +141,21 @@ async function montarPrevia(postId: string, ehAdmin: boolean) {
     : Promise.resolve([null, null] as const);
   // Todas as seções da página do Notion (só equipe): o popup mostra tudo, sem "ver mais".
   const secoesP = ehAdmin ? lerSecoesDoPost(params.id).catch(() => []) : Promise.resolve([]);
+  // Copy antes da última mudança (até 10 dias): o popup pinta de laranja o que mudou, igual à página da arte.
+  const antesP: Promise<{ copy: string; legenda: string; quando: string } | null> = ehAdmin
+    ? (async () => {
+        const sb = await supabaseAdmin();
+        const { data } = await sb
+          .from('conteudo_posts_versoes')
+          .select('roteiro,legenda,criado_em')
+          .eq('post_id', 'lud_' + params.id.replace(/-/g, ''))
+          .gte('criado_em', new Date(Date.now() - 10 * 86_400_000).toISOString())
+          .order('criado_em', { ascending: false })
+          .limit(1);
+        const v = data?.[0];
+        return v ? { copy: v.roteiro ?? '', legenda: v.legenda ?? '', quando: v.criado_em } : null;
+      })().catch(() => null)
+    : Promise.resolve(null);
   // Materiais do cliente (só equipe): pasta de materiais do post no Drive + links de material do post.
   const materiaisP: Promise<Arquivo[]> = ehAdmin
     ? Promise.all([
@@ -208,5 +223,6 @@ async function montarPrevia(postId: string, ehAdmin: boolean) {
     roteiro: copy?.voice ?? null,
     cards: copy?.carrossel ?? null,
     secoes,
+    antes: await antesP,
   };
 }
