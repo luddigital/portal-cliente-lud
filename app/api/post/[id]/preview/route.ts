@@ -190,7 +190,9 @@ async function montarPrevia(postId: string, ehAdmin: boolean) {
       ({ post: 'Carrossel', reels: 'Reels', story: 'Stories', desconhecido: '' } as const)[post.formatoTipo],
     // Etapa como no Notion: primeira tarefa aberta na Ordem ("Alteração | Arte");
     // sem tarefa aberta, a fórmula Status Geral ou o Status do post.
+    // Post cancelado mostra "Cancelado" (não vai mais ser postado), sem olhar as etapas.
     status:
+      (post.status === 'Cancelado' ? 'Cancelado' : null) ??
       tarefas.filter((t) => t.aberta).sort((a, b) => compararNoFluxo(a as any, b as any))[0]?.titulo ??
       post.statusGeral ??
       post.status,

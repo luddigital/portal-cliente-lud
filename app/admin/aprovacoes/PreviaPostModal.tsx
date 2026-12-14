@@ -737,6 +737,7 @@ const DIA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 /** Cores do status iguais às do calendário da Hoje. */
 function corDoStatus(texto: string): [string, string] {
   const t = texto.toLowerCase();
+  if (/cancelad/.test(t)) return ['#E9E9EB', '#4A4A52'];
   if (/postad|publicad|conclu/.test(t)) return ['#D8EDCF', '#2E5520'];
   if (/altera/.test(t)) return ['#F6CFCB', '#7E211C'];
   if (/aprova/.test(t)) return ['#F2D0EA', '#6A2B5F'];
