@@ -6,8 +6,10 @@ import {
   atualizarRelationDoPost,
   atualizarSelectDoPost,
   getColaboradorByEmail,
+  remarcarTarefasDoPost,
   tipoDaPropDoPost,
 } from '@/lib/notion';
+import { supabaseAdmin } from '@/lib/supabase';
 
 /** Salva o valor de uma prop que pode ser relation OU select — detecta
  *  automático pelo tipo no Notion. `valor` é ID (relation) ou nome (select). */
@@ -55,13 +57,19 @@ export async function POST(req: Request, { params }: { params: { postId: string 
     data?: string | null;
   };
 
+  let tarefasMovidas = 0;
   try {
     if ('data' in body) {
       const d = body.data;
       if (d && !/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(d)) {
         return NextResponse.json({ error: 'data deve ser YYYY-MM-DD' }, { status: 400 });
       }
+      // Data antiga, pra levar as tarefas abertas junto (mesma distância, respeitando a ordem).
+      const sb = await supabaseAdmin();
+      const { data: antes } = await sb.from('notion_espelho').select('data_principal').eq('id', params.postId).maybeSingle();
       await atualizarDataDoPost(params.postId, d ?? null);
+      const velha = antes?.data_principal ? String(antes.data_principal).slice(0, 10) : null;
+      if (d && velha) tarefasMovidas = await remarcarTarefasDoPost(params.postId, velha, d.slice(0, 10));
     }
     if ('formatoId' in body) {
       await salvarPropDinamico(params.postId, 'Formato', body.formatoId ?? null);
@@ -79,7 +87,7 @@ export async function POST(req: Request, { params }: { params: { postId: string 
         body.demandaValor ?? null,
       );
     }
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, tarefasMovidas });
   } catch (err: any) {
     console.error('[pauta/props] erro:', err);
     return NextResponse.json({ error: err?.message ?? 'erro' }, { status: 500 });

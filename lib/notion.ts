@@ -5223,6 +5223,52 @@ export async function atualizarDataDoPost(
   invalidarCachesAposMudanca();
 }
 
+/**
+ * Post mudou de dia: as tarefas abertas dele andam junto, a mesma quantidade de dias,
+ * respeitando a ordem (Ordem → Ordem (1)): nenhuma fica antes da anterior e nenhuma
+ * fica no passado. Tarefas concluídas não mudam.
+ */
+export async function remarcarTarefasDoPost(postId: string, dataAntiga: string, dataNova: string): Promise<number> {
+  const dia = (x: string) => Date.parse(`${x.slice(0, 10)}T12:00:00Z`);
+  const delta = Math.round((dia(dataNova) - dia(dataAntiga)) / 86_400_000);
+  if (!delta) return 0;
+  const somar = (x: string, n: number) => new Date(dia(x) + n * 86_400_000).toISOString().slice(0, 10);
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const fechados = new Set(['Concluído', 'Cancelado', 'Reprovado', 'Excluída']);
+  const sb = await supabaseAdmin();
+  const { data } = await sb
+    .from('notion_espelho')
+    .select('id,pagina')
+    .eq('base', 'tarefas')
+    .eq('arquivado', false)
+    .eq('rel_post', comTracos(postId));
+  const ordem = (pg: any) => {
+    const o = pg?.properties?.['Ordem']?.select?.name ?? '99';
+    return `${o}.${pg?.properties?.['Ordem (1)']?.select?.name ?? '00'}`;
+  };
+  const abertas = (data ?? [])
+    .filter((r: any) => !fechados.has(r.pagina?.properties?.['Status']?.status?.name ?? ''))
+    .filter((r: any) => r.pagina?.properties?.['Data Entrega']?.date?.start)
+    .sort((a: any, b: any) => ordem(a.pagina).localeCompare(ordem(b.pagina)) || String(a.pagina?.created_time ?? '').localeCompare(String(b.pagina?.created_time ?? '')));
+  let anterior = hoje;
+  let n = 0;
+  for (const r of abertas) {
+    const atual = String(r.pagina.properties['Data Entrega'].date.start).slice(0, 10);
+    let nova = somar(atual, delta);
+    if (nova < anterior) nova = anterior; // nunca antes da tarefa anterior nem no passado
+    anterior = nova;
+    if (nova === atual) continue;
+    try {
+      await notion.pages.update({ page_id: r.id, properties: { 'Data Entrega': { date: { start: nova } } } });
+      n++;
+    } catch (err: any) {
+      console.error('[remarcarTarefasDoPost] falhou', r.id, err?.message);
+    }
+  }
+  invalidarCachesAposMudanca();
+  return n;
+}
+
 /** Atualiza uma prop `select` do post — passa `nome` ou null pra limpar. */
 export async function atualizarSelectDoPost(
   postId: string,
