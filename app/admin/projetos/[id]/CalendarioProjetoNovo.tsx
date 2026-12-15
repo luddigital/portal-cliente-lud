@@ -162,12 +162,15 @@ export function CalendarioProjetoNovo({
     },
   });
 
-  function Chip({ p, curto = false }: { p: PostCalendario; curto?: boolean }) {
+  // Função (não componente): se fosse <Chip/>, cada re-render criaria um componente novo,
+  // o React trocaria o card no meio do arraste e o navegador cancelaria o arrastar.
+  function chip(p: PostCalendario, curto = false) {
     const { rotulo: r, st } = statusDoPost(p);
     const cancelado = p.status === 'Cancelado';
     const arrasta = p.etapa !== 'publicado' && !cancelado;
     return (
       <button
+        key={p.id}
         type="button"
         draggable={arrasta}
         onDragStart={(e) => {
@@ -245,9 +248,7 @@ export function CalendarioProjetoNovo({
                     </span>
                   </div>
                   {lista.length === 0 && <span className="text-[11.5px] text-[#8A8A90]">sem post</span>}
-                  {lista.map((p) => (
-                    <Chip key={p.id} p={p} />
-                  ))}
+                  {lista.map((p) => chip(p))}
                 </div>
               );
             })}
@@ -280,9 +281,7 @@ export function CalendarioProjetoNovo({
                         +
                       </button>
                     </div>
-                    {lista.map((p) => (
-                      <Chip key={p.id} p={p} />
-                    ))}
+                    {lista.map((p) => chip(p))}
                   </div>
                 );
               })}
