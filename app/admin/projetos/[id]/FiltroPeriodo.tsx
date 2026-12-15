@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 
@@ -76,8 +77,7 @@ export function FiltroPeriodo() {
           <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-t3">
             De
           </div>
-          <input
-            type="date"
+          <CampoData
             value={inicio}
             max={fim || undefined}
             onChange={(e) => setInicio(e.target.value)}
@@ -88,8 +88,7 @@ export function FiltroPeriodo() {
           <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-t3">
             Até
           </div>
-          <input
-            type="date"
+          <CampoData
             value={fim}
             min={inicio || undefined}
             onChange={(e) => setFim(e.target.value)}

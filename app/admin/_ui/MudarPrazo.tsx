@@ -5,6 +5,7 @@
  * Atalhos: hoje, amanhã, próxima segunda, +1 semana, ou escolher no calendário.
  * Fica registrado no histórico de mudanças de prazo.
  */
+import { CampoData } from '@/app/_ui/CampoData';
 import { useState } from 'react';
 
 function somaDias(iso: string, n: number) {
@@ -87,9 +88,8 @@ export function MudarPrazo({
               </button>
             ))}
           </span>
-          <input
+          <CampoData
             id={`prazo-${tarefaId}`}
-            type="date"
             defaultValue={atual ?? hoje}
             onChange={(e) => salvar(e.target.value)}
             className="rounded-[9px] border border-[#D6D6D9] px-2 py-1.5 text-[12.5px] outline-none focus:border-[#111113]"

@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { useState } from 'react';
 
 function fmtBR(iso: string): string {
@@ -8,7 +9,7 @@ function fmtBR(iso: string): string {
   return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
 }
 
-/** Data de postagem editável — click abre <input type="date">, blur/change
+/** Data de postagem editável — click abre <CampoData >, blur/change
  *  persiste no Notion via /api/pauta/[postId]/props. */
 export function DataEditavel({
   postId,
@@ -49,8 +50,7 @@ export function DataEditavel({
   if (editando) {
     return (
       <span className="inline-flex items-center gap-2">
-        <input
-          type="date"
+        <CampoData
           defaultValue={data}
           autoFocus
           disabled={salvando}

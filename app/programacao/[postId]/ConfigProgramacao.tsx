@@ -10,6 +10,7 @@
  * não são enviados pro Instagram (lib/instagramPublish.ts não suporta): a tela
  * mostra isso com clareza.
  */
+import { CampoData } from '@/app/_ui/CampoData';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, startTransition } from 'react';
@@ -473,7 +474,7 @@ export function ConfigProgramacao({
             <div className="grid grid-cols-2 gap-2">
               <label className="flex flex-col gap-1">
                 <span className="text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-[#636369]">Data</span>
-                <input type="date" value={data} onChange={(e) => setData(e.target.value)} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#111113]" />
+                <CampoData value={data} onChange={(e) => setData(e.target.value)} className="rounded-[11px] border border-[#D6D6D9] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#111113]" />
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-[10.5px] font-extrabold uppercase tracking-[0.08em] text-[#636369]">Horário</span>

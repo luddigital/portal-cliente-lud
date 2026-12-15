@@ -1,4 +1,5 @@
 'use client';
+import { CampoData } from '@/app/_ui/CampoData';
 import { avisarPostMudou } from '../_ui/postMudou';
 import { FormatoEditavel } from './FormatoEditavel';
 import { ArrobaProjeto } from '../_ui/Avatares';
@@ -160,8 +161,7 @@ function DataEditavel({ postId, data, aoSalvar }: { postId: string; data: string
   }
   if (editando)
     return (
-      <input
-        type="date"
+      <CampoData
         autoFocus
         disabled={salvando}
         defaultValue={data.slice(0, 10)}
@@ -1081,7 +1081,7 @@ function PrazoDaEtapa({ tarefaId, prazo, hoje, onMudou }: { tarefaId: string; pr
               </button>
             ))}
           </span>
-          <input type="date" defaultValue={prazo?.slice(0, 10) ?? hoje} onChange={(e) => salvar(e.target.value)} className="rounded-[9px] border border-[#D6D6D9] px-2 py-1.5 text-[12.5px] outline-none focus:border-[#111113]" />
+          <CampoData defaultValue={prazo?.slice(0, 10) ?? hoje} onChange={(e) => salvar(e.target.value)} className="rounded-[9px] border border-[#D6D6D9] px-2 py-1.5 text-[12.5px] outline-none focus:border-[#111113]" />
           {erro && <span className="px-1 text-[11.5px] text-[#7E211C]">Não salvou: {erro}</span>}
           <button type="button" onClick={() => setAberto(false)} className="text-[11.5px] text-[#636369] hover:text-[#111113]">
             Fechar

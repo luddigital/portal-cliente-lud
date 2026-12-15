@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -316,7 +317,7 @@ export function CalendarioConteudo({
               <div className="grid gap-3 sm:grid-cols-3">
                 <label className="block">
                   <span className={rotulo}>Data de postagem</span>
-                  <input type="date" {...campo('dataPostagem')} className={input} />
+                  <CampoData {...campo('dataPostagem')} className={input} />
                 </label>
                 <label className="block">
                   <span className={rotulo}>Horário</span>

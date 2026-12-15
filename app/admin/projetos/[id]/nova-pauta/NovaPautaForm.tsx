@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { useMemo, useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { rotas } from '@/lib/rotas';
@@ -244,8 +245,7 @@ export function NovaPautaForm({
                   )}
                   <label className="flex items-center gap-1.5 text-[12.5px] text-[#636369]">
                     ou outro dia
-                    <input
-                      type="date"
+                    <CampoData
                       value={data && !porData.has(data) ? data : ''}
                       onChange={(e) => {
                         setData(e.target.value || null);
@@ -256,8 +256,7 @@ export function NovaPautaForm({
                   </label>
                 </span>
               ) : (
-                <input
-                  type="date"
+                <CampoData
                   value={data ?? ''}
                   onChange={(e) => {
                     setData(e.target.value || null);

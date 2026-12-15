@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { useEffect, useRef, useState } from 'react';
 
 function isoLocal(d: Date): string {
@@ -159,8 +160,7 @@ export function PeriodoPicker({
               <div className="mt-2 space-y-2">
                 <label className="block text-[12px] text-t2">
                   De
-                  <input
-                    type="date"
+                  <CampoData
                     value={dSince}
                     max={dUntil}
                     onChange={(e) => setDSince(e.target.value)}
@@ -169,8 +169,7 @@ export function PeriodoPicker({
                 </label>
                 <label className="block text-[12px] text-t2">
                   Até
-                  <input
-                    type="date"
+                  <CampoData
                     value={dUntil}
                     min={dSince}
                     max={hojeISO}

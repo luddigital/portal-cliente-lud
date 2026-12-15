@@ -1,4 +1,5 @@
 'use client';
+import { CampoData } from '@/app/_ui/CampoData';
 import { ArrobaProjeto } from './Avatares';
 
 import { useEffect, useState, startTransition } from 'react';
@@ -158,8 +159,7 @@ export function SemanaArrastavel({
                   )}
                   {editando === p.id && (
                     <div className="flex items-center gap-1 px-1.5 pb-1.5">
-                      <input
-                        type="date"
+                      <CampoData
                         defaultValue={p.dia}
                         autoFocus
                         aria-label={`Nova data de ${p.titulo} (hoje ${fmt(p.dia)})`}

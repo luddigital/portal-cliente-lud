@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { useState, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ComentarioCliente } from './PostSidebarLud';
@@ -175,8 +176,7 @@ export function SolicitarAlteracao({
           })}
           <span className="ml-auto flex items-center gap-1.5">
             até
-            <input
-              type="date"
+            <CampoData
               value={prazo}
               onChange={(e) => setPrazo(e.target.value)}
               className="h-8 rounded-[8px] border border-[#E2E2E5] bg-white px-2 text-[12px] text-[#111113] outline-none focus:border-[#111113]"
@@ -289,8 +289,7 @@ export function SolicitarAlteracao({
       <div className="mt-3 grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)]">
         <label className="block">
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-t3">Prazo (17h)</span>
-          <input
-            type="date"
+          <CampoData
             value={prazo}
             onChange={(e) => setPrazo(e.target.value)}
             className="mt-1 h-9 w-full rounded-lg border border-[rgba(21,21,33,0.15)] bg-white px-2 font-mono text-[12px] text-ink outline-none focus:border-ink"

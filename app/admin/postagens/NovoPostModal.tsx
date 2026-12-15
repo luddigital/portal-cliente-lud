@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { useEffect, useState } from 'react';
 
 export type NovoPost = {
@@ -139,8 +140,7 @@ export function NovoPostModal({
               <label className="text-[10px] font-semibold uppercase tracking-[0.1em] text-t3">
                 Data
               </label>
-              <input
-                type="date"
+              <CampoData
                 value={data}
                 onChange={(e) => setData(e.target.value)}
                 className="input mt-1 text-[13px]"

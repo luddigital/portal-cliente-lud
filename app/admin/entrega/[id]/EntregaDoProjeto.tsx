@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -493,8 +494,7 @@ export function EntregaDoProjeto({
               <p className="text-[12.5px] text-t2">
                 Muda a data das {plural(abertos.length, 'tarefa', 'tarefas')} em aberto dessa entrega. Fica no histórico de cada post.
               </p>
-              <input
-                type="date"
+              <CampoData
                 value={novoPrazo}
                 onChange={(e) => setNovoPrazo(e.target.value)}
                 className="w-full rounded-xl border border-[#DCDCE0] px-3 py-2 text-[14px] text-ink"

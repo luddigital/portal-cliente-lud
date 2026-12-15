@@ -3,6 +3,7 @@
  * Criar um post avulso no calendário do projeto: tema, dia, formato e o que precisamos do cliente.
  * Usa a mesma criação da Nova pauta (/api/admin/pauta/criar).
  */
+import { CampoData } from '@/app/_ui/CampoData';
 import { useState } from 'react';
 
 const FORMATOS = [
@@ -66,7 +67,7 @@ export function NovoPost({ projetoId, data, fechar, criado }: { projetoId: strin
         </label>
         <label className="flex flex-col gap-1.5 text-[10.5px] font-extrabold tracking-[0.08em] text-[#8A8A90]">
           DIA
-          <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} className="w-fit rounded-full border border-[#D6D6D9] px-3 py-1.5 text-[13px] font-semibold tracking-normal text-[#111113]" />
+          <CampoData value={dia} onChange={(e) => setDia(e.target.value)} className="w-fit rounded-full border border-[#D6D6D9] px-3 py-1.5 text-[13px] font-semibold tracking-normal text-[#111113]" />
         </label>
         <div className="flex flex-col gap-1.5">
           <span className="text-[10.5px] font-extrabold tracking-[0.08em] text-[#8A8A90]">FORMATO</span>

@@ -1,5 +1,6 @@
 'use client';
 
+import { CampoData } from '@/app/_ui/CampoData';
 import { avisarConcluida } from '@/app/_ui/DesfazerConcluir';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -100,8 +101,7 @@ export function AcoesDaTarefa({
           <div className="absolute left-0 top-full z-20 mt-2 w-[280px] space-y-3 rounded-2xl border border-[rgba(21,21,33,0.08)] bg-white p-4 shadow-[0_12px_32px_rgba(21,21,33,0.14)]">
             <div className="text-[14px] font-semibold text-ink">Novo prazo</div>
             <p className="text-[12.5px] text-t2">Fica no histórico do post.</p>
-            <input
-              type="date"
+            <CampoData
               value={novoPrazo}
               onChange={(e) => setNovoPrazo(e.target.value)}
               className="w-full rounded-xl border border-[#DCDCE0] px-3 py-2 text-[14px] text-ink"
