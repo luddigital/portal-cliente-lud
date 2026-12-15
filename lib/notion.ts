@@ -5224,11 +5224,13 @@ export async function atualizarDataDoPost(
 }
 
 /**
- * Post mudou de dia: as tarefas abertas dele andam junto, a mesma quantidade de dias,
+ * Post mudou de dia: as tarefas abertas dele ganham o prazo que teriam se o post tivesse
+ * sido criado nessa data (régua da Lud.); as que não estão na régua andam a mesma distância,
  * respeitando a ordem (Ordem → Ordem (1)): nenhuma fica antes da anterior e nenhuma
  * fica no passado. Tarefas concluídas não mudam.
  */
 export async function remarcarTarefasDoPost(postId: string, dataAntiga: string, dataNova: string): Promise<number> {
+  const { prazoPelaRegua } = await import('./espelho-escrita');
   const dia = (x: string) => Date.parse(`${x.slice(0, 10)}T12:00:00Z`);
   const delta = Math.round((dia(dataNova) - dia(dataAntiga)) / 86_400_000);
   if (!delta) return 0;
@@ -5254,7 +5256,10 @@ export async function remarcarTarefasDoPost(postId: string, dataAntiga: string, 
   let n = 0;
   for (const r of abertas) {
     const atual = String(r.pagina.properties['Data Entrega'].date.start).slice(0, 10);
-    let nova = somar(atual, delta);
+    // Pela régua (como se o post tivesse sido criado nessa data); fora da régua, anda a mesma distância.
+    const titulo = (r.pagina?.properties?.['Tarefa']?.title ?? []).map((x: any) => x.plain_text).join('').trim();
+    const ehOriginal = ['01', undefined, null].includes(r.pagina?.properties?.['Ordem (1)']?.select?.name);
+    let nova = (ehOriginal ? prazoPelaRegua(titulo, dataNova.slice(0, 10)) : null) ?? somar(atual, delta);
     const naCadeia = !!r.pagina?.properties?.['Ordem']?.select?.name;
     if (naCadeia) {
       if (nova < anterior) nova = anterior; // nunca antes da tarefa anterior nem no passado
