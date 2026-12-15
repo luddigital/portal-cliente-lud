@@ -18,6 +18,8 @@ const COR_ST: Record<PostCalendario['cor'], St> = {
 export function statusDoPost(p: PostCalendario): { rotulo: string; st: St } {
   const limpo = (x: string | null | undefined) => (x ?? '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
   if (p.status === 'Cancelado') return { rotulo: 'Cancelado', st: 'neu' };
+  // Ainda falta conferir a postagem: mostra isso (azul), mesmo que o post já tenha ido ao ar.
+  if (/conferir postagem/i.test(p.statusGeral ?? '')) return { rotulo: 'Conferir Postagem', st: 'info' };
   if (p.etapa === 'publicado') return { rotulo: 'Postado', st: 'ok' };
   const geral = limpo(p.statusGeral);
   const texto = geral || (p.etapa === 'rascunho' ? limpo(p.status) || 'Sem status' : p.etapaLabel);
