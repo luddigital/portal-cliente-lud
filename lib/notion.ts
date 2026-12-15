@@ -5255,8 +5255,13 @@ export async function remarcarTarefasDoPost(postId: string, dataAntiga: string, 
   for (const r of abertas) {
     const atual = String(r.pagina.properties['Data Entrega'].date.start).slice(0, 10);
     let nova = somar(atual, delta);
-    if (nova < anterior) nova = anterior; // nunca antes da tarefa anterior nem no passado
-    anterior = nova;
+    const naCadeia = !!r.pagina?.properties?.['Ordem']?.select?.name;
+    if (naCadeia) {
+      if (nova < anterior) nova = anterior; // nunca antes da tarefa anterior nem no passado
+      anterior = nova;
+    } else if (nova < hoje) {
+      nova = hoje; // tarefa solta (sem Ordem): só anda junto, sem passar pra trás de hoje
+    }
     if (nova === atual) continue;
     try {
       await notion.pages.update({ page_id: r.id, properties: { 'Data Entrega': { date: { start: nova } } } });
