@@ -7,7 +7,7 @@
  *
  *  - Aprovação de post só entra depois que o cliente recebeu o post (mensagem depois da última mudança);
  *    materiais, informações e pauta entram sempre que estiverem com ele;
- *  - atrasado entra sempre e aparece primeiro;
+ *  - atrasado (prazo antes do dia do envio) fica de fora;
  *  - sai o post que já teve mensagem do portal hoje e o que a Luiza tirou na revisão;
  *  - marca "ainda não abriu" quando o cliente não viu a versão atual.
  */
@@ -184,7 +184,9 @@ export async function planejarResumo(dia = diaDoProximoEnvio()): Promise<ResumoD
       abriu: !/aprova/i.test(t.titulo) || (vistas[postId] ?? []).some(daRodada),
       fora: false,
     };
-    if (dia === hoje && msgs.some((m) => diaSp(m.enviadoEm) === hoje)) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem hoje' });
+    // Atrasado não vai no comunicado (a Luiza resolve direto com o cliente ou muda a data).
+    if (p.prazo && p.prazo.slice(0, 10) < dia) Object.assign(p, { fora: true, motivoFora: 'atrasado: fica de fora' });
+    else if (dia === hoje && msgs.some((m) => diaSp(m.enviadoEm) === hoje)) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem hoje' });
     else if (fora.has(sem(postId))) Object.assign(p, { fora: true, motivoFora: 'você tirou do resumo de hoje' });
     porProjeto.set(t.projetoId!, [...(porProjeto.get(t.projetoId!) ?? []), p]);
   }
@@ -197,7 +199,6 @@ export async function planejarResumo(dia = diaDoProximoEnvio()): Promise<ResumoD
     const grupo = grupos[0] ?? null;
     const nome = nomeCurtoDoProjeto(nomeProjeto.get(sem(projetoId)) ?? 'Projeto');
     const vao = posts.filter((p) => !p.fora);
-    // Atrasados primeiro (já ordenado por prazo).
     const padrao = vao.length ? montarMensagem(grupo?.apelido?.trim() || nome, vao, textos, hoje, modo) : '';
     const editado = await lerChave(chaveTexto(dia, projetoId)).catch(() => null);
     out.push({

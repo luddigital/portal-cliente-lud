@@ -21,7 +21,7 @@ export default async function ResumoPage() {
       <Trilha itens={[{ rotulo: 'Comunicação' }, { rotulo: 'Comunicados' }]} />
       <Cabecalho
         titulo="Comunicados"
-        sub="Segunda, quarta e sexta às 10h, sai sozinho no grupo de cada cliente tudo que está com ele no portal: aprovar pauta e post, mandar materiais e informações. Atrasado aparece primeiro. Antes disso, revise aqui: tire post, edite o texto, pule o cliente ou mande na hora."
+        sub="Segunda, quarta e sexta às 10h, sai sozinho no grupo de cada cliente tudo que está com ele no portal: aprovar pauta e post, mandar materiais e informações. Atrasado fica de fora. Antes disso, revise aqui: tire post, edite o texto, pule o cliente ou mande na hora."
       />
       <Suspense fallback={<div className="h-[420px] animate-pulse rounded-[20px] bg-[#F0F0F1]" />}>
         <Conteudo />
