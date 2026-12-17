@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { env } from '@/lib/env';
-import { aplicarTextoNaPagina, CAMPOS_DE_TEXTO, type CampoDeTexto } from '@/lib/producao-notion';
+import { aplicarTextoNaPagina, aplicarTextoNaSecao, CAMPOS_DE_TEXTO, type CampoDeTexto } from '@/lib/producao-notion';
 import { invalidarCachesAposMudanca, getPostComDetalhes, notionCliente } from '@/lib/notion';
 import { supabaseAdmin } from '@/lib/supabase';
 
@@ -35,6 +35,19 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       await notionCliente.pages.update({ page_id: params.id, properties: { [prop]: { title: [{ type: 'text', text: { content: titulo } }] } } } as any);
       const sb = await supabaseAdmin();
       await sb.from('conteudo_posts').update({ titulo, atualizado_em: new Date().toISOString(), atualizado_por: session.email }).eq('id', `lud_${params.id.replace(/-/g, '')}`);
+      try {
+        invalidarCachesAposMudanca();
+      } catch {}
+      return NextResponse.json({ ok: true });
+    } catch (e: any) {
+      return NextResponse.json({ error: e?.message ?? 'Não consegui salvar.' }, { status: 500 });
+    }
+  }
+  // Seção sem campo fixo (Material, Fotos e vídeos cliente, Briefing…): edita pelo título.
+  if (!body?.campo && typeof body?.secao === 'string' && body.secao.trim()) {
+    try {
+      const ok = await aplicarTextoNaSecao(params.id, body.secao, String(body?.texto ?? ''));
+      if (!ok) return NextResponse.json({ error: 'Não achei essa seção na página do post.' }, { status: 422 });
       try {
         invalidarCachesAposMudanca();
       } catch {}

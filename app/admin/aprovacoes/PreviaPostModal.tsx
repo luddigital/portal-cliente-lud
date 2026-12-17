@@ -284,13 +284,101 @@ function ComRealce({ antes, texto }: { antes?: string; texto: string }) {
   );
 }
 
+/** Material do post pela Visão Lud.: subir arquivos (direto pro Drive, sem limite de tamanho da Vercel) ou colar um link. */
+function AdicionarMaterial({ postId }: { postId: string }) {
+  const [aberto, setAberto] = useState(false);
+  const [link, setLink] = useState('');
+  const [progresso, setProgresso] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const chamar = async (corpo: object) => {
+    const r = await fetch(`/api/admin/post/${postId}/material`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j?.error ?? `Erro ${r.status}`);
+    return j;
+  };
+  const avisar = (msg: string) => {
+    setOk(msg);
+    setAberto(false);
+    setLink('');
+    window.dispatchEvent(new CustomEvent('lud:dados-mudaram', { detail: { postId } }));
+    avisarPostMudou(postId);
+  };
+  async function subir(arquivos: FileList | null) {
+    if (!arquivos?.length) return;
+    setErro(null);
+    setOk(null);
+    let pasta: string | null = null;
+    try {
+      const lista = Array.from(arquivos);
+      for (let i = 0; i < lista.length; i++) {
+        const f = lista[i];
+        setProgresso(`Enviando ${i + 1} de ${lista.length}: ${f.name}`);
+        const ini = await chamar({ acao: 'init', nome: f.name, mimeType: f.type, tamanho: f.size });
+        pasta = ini.driveLink;
+        const put = await fetch(ini.uploadUrl, { method: 'PUT', headers: { 'content-type': f.type || 'application/octet-stream' }, body: f });
+        if (!put.ok) throw new Error(`O Drive recusou ${f.name} (${put.status}).`);
+      }
+      if (pasta) await chamar({ acao: 'registrar', link: pasta, arquivos: lista.length });
+      avisar(`${lista.length} arquivo${lista.length > 1 ? 's' : ''} na pasta do post.`);
+    } catch (e: any) {
+      setErro(e?.message === 'Failed to fetch' || e?.message === 'Load failed' ? 'A conexão caiu no envio. Tente de novo.' : e?.message ?? 'Não consegui enviar.');
+    } finally {
+      setProgresso(null);
+    }
+  }
+  async function salvarLink() {
+    setErro(null);
+    try {
+      await chamar({ acao: 'registrar', link });
+      avisar('Link salvo no post.');
+    } catch (e: any) {
+      setErro(e?.message ?? 'Não consegui salvar.');
+    }
+  }
+  return (
+    <div className="-mt-3 mb-5 flex flex-col gap-2">
+      {!aberto ? (
+        <button type="button" onClick={() => setAberto(true)} className="w-fit rounded-full border border-[#D6D6D9] bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-[#111113] hover:bg-[#F4F4F5]">
+          + Adicionar material
+        </button>
+      ) : (
+        <div className="flex flex-col gap-2 rounded-[12px] border border-[#E2E2E5] bg-[#FAFAFA] p-3">
+          <label className={`w-fit cursor-pointer rounded-full bg-[#111113] px-3.5 py-1.5 text-[12.5px] font-bold text-white ${progresso ? 'pointer-events-none opacity-60' : ''}`}>
+            {progresso ? 'Enviando…' : '↑ Escolher arquivos'}
+            <input type="file" multiple className="hidden" onChange={(e) => subir(e.target.files)} />
+          </label>
+          {progresso && <span className="text-[12px] text-[#636369]">{progresso}</span>}
+          <div className="flex gap-2">
+            <input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              placeholder="ou cole um link (Drive, WeTransfer…)"
+              className="min-w-0 flex-1 rounded-full border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#111113]"
+            />
+            <button type="button" disabled={!link.trim()} onClick={salvarLink} className="rounded-full border border-[#D6D6D9] bg-white px-3 py-1.5 text-[12.5px] font-semibold disabled:opacity-40">
+              Salvar link
+            </button>
+            <button type="button" onClick={() => setAberto(false)} className="px-2 text-[12px] text-[#636369]">
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
+      {erro && <span className="text-[12px] text-[#B42318]">{erro}</span>}
+      {ok && <span className="text-[12px] text-[#2E5520]">✓ {ok}</span>}
+    </div>
+  );
+}
+
 function SecaoPlana({ s, id, postId, antes }: { s: Secao; id: string; postId?: string; antes?: string }) {
   const campo = campoDaSecao(s.titulo);
   const [editando, setEditando] = useState(false);
   const [texto, setTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  if (!postId || !campo) return <SecaoPlanaLeitura s={s} id={id} antes={antes} />;
+  const ehMaterial = /^materia(l|is)$/.test(s.titulo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[:.]+$/, ''));
+  if (!postId) return <SecaoPlanaLeitura s={s} id={id} antes={antes} />;
   async function salvar() {
     setSalvando(true);
     setErro(null);
@@ -298,7 +386,7 @@ function SecaoPlana({ s, id, postId, antes }: { s: Secao; id: string; postId?: s
       const r = await fetch(`/api/admin/post/${postId}/texto`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ campo, texto }),
+        body: JSON.stringify(campo ? { campo, texto } : { secao: s.titulo, texto }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j?.error ?? 'Não consegui salvar.');
@@ -341,11 +429,12 @@ function SecaoPlana({ s, id, postId, antes }: { s: Secao; id: string; postId?: s
           setTexto(textoDaSecao(s));
           setEditando(true);
         }}
-        className="absolute right-0 top-5 z-[1] rounded-full border border-[#E2E2E5] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#636369] opacity-0 transition hover:bg-[#F4F4F5] hover:text-[#111113] focus:opacity-100 group-hover/sec:opacity-100 group-first/sec:top-0"
+        className="absolute right-0 top-5 z-[1] rounded-full border border-[#E2E2E5] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#636369] opacity-70 transition hover:bg-[#F4F4F5] hover:text-[#111113] hover:opacity-100 focus:opacity-100 group-hover/sec:opacity-100 group-first/sec:top-0"
       >
         ✎ Editar
       </button>
       <SecaoPlanaLeitura s={s} id={id} antes={antes} />
+      {ehMaterial && <AdicionarMaterial postId={postId} />}
     </div>
   );
 }
@@ -1194,6 +1283,27 @@ export function PreviaPostModal({
   const [concluindo, setConcluindo] = useState(false);
   const [erroEtapa, setErroEtapa] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
+  // Edição manual da legenda (null = lendo).
+  const [legEdit, setLegEdit] = useState<string | null>(null);
+  const [legSalvando, setLegSalvando] = useState(false);
+  const [legErro, setLegErro] = useState<string | null>(null);
+  async function salvarLegenda() {
+    if (legEdit === null) return;
+    setLegSalvando(true);
+    setLegErro(null);
+    try {
+      const r = await fetch(`/api/admin/post/${postId}/texto`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ campo: 'legenda', texto: legEdit }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j?.error ?? 'Não consegui salvar.');
+      setLegEdit(null);
+      houveMutacao.current = true;
+      carregar();
+    } catch (e: any) {
+      setLegErro(e?.message ?? 'Não consegui salvar.');
+    } finally {
+      setLegSalvando(false);
+    }
+  }
   const [aba, setAba] = useEstadoNaUrl('previaAba', 'post', ['post', 'tarefas', 'comentarios'] as const);
   const [verEtapas, setVerEtapas] = useState(false);
   const houveMutacao = useRef(false);
@@ -1770,6 +1880,11 @@ export function PreviaPostModal({
                             {preview.legenda && preview.antes?.legenda && preview.legenda.split('\n').some((l) => linhaMudou(preview.antes!.legenda, l)) && (
                               <span className="rounded-full bg-[#FFE0C2] px-2 py-px text-[10px] text-[#8A3B00]">MUDOU</span>
                             )}
+                            {preview.demanda !== undefined && legEdit === null && (
+                              <button type="button" onClick={() => setLegEdit(preview.legenda ?? '')} className={`${preview.legenda ? '' : 'ml-auto '}text-[12.5px] font-extrabold text-[#636369] hover:text-[#111113] hover:underline`}>
+                                ✎ Editar
+                              </button>
+                            )}
                             {preview.legenda && (
                               <span className="ml-auto flex items-center gap-3">
                                 <AjustarCopyClaude
@@ -1789,7 +1904,26 @@ export function PreviaPostModal({
                               </span>
                             )}
                           </div>
-                          {preview.legenda ? (
+                          {legEdit !== null ? (
+                            <div className="flex flex-col gap-2">
+                              <textarea
+                                value={legEdit}
+                                onChange={(e) => setLegEdit(e.target.value)}
+                                autoFocus
+                                rows={Math.min(20, Math.max(6, legEdit.split('\n').length + 2))}
+                                className="w-full rounded-[12px] border border-[#D6D6D9] bg-white px-3 py-2.5 text-[13px] leading-[1.55] outline-none focus:border-[#111113]"
+                              />
+                              <div className="flex items-center justify-end gap-2">
+                                {legErro && <span className="mr-auto text-[12px] text-[#B42318]">{legErro}</span>}
+                                <button type="button" onClick={() => setLegEdit(null)} className="rounded-full px-3 py-1.5 text-[12.5px] font-semibold text-[#636369] hover:bg-[#F4F4F5]">
+                                  Cancelar
+                                </button>
+                                <button type="button" disabled={legSalvando} onClick={salvarLegenda} className="rounded-full bg-[#111113] px-4 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-50">
+                                  {legSalvando ? 'Salvando…' : 'Salvar'}
+                                </button>
+                              </div>
+                            </div>
+                          ) : preview.legenda ? (
                             <>
                               <p className="whitespace-pre-line text-[13.5px] leading-[1.55] text-[#111113]">
                                 {preview.legenda

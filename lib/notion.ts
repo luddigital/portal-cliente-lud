@@ -6231,7 +6231,8 @@ export async function registrarMateriaisNoPost(
   }
   const blocos = await blocosDaPaginaSemCache(postId);
   const norm = (s: string) => s.toLowerCase().replace(/[:.\s]+/g, ' ').trim();
-  const idx = blocos.findIndex((b) => ehHeading(b) && norm(rtTexto(b)) === 'materiais');
+  // "Materiais" (carrossel) ou "Material" (Reels).
+  const idx = blocos.findIndex((b) => ehHeading(b) && ['materiais', 'material'].includes(norm(rtTexto(b))));
   if (idx < 0) return false;
 
   const semQuery = url.split('?')[0];

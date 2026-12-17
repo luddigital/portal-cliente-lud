@@ -447,3 +447,22 @@ export async function aplicarTextoNaPagina(
   }
   return { escritos, sem_lugar: semLugar };
 }
+
+/**
+ * Edita qualquer seção da página do post pelo título dela (as que não têm campo fixo:
+ * Material, Fotos e vídeos cliente, Briefing…). Seção com caixa (callout) troca o texto
+ * da caixa; as outras trocam os blocos abaixo do título.
+ */
+export async function aplicarTextoNaSecao(paginaId: string, titulo: string, texto: string): Promise<boolean> {
+  const id = limpaId(paginaId);
+  const blocos = await blocosDaPagina(id);
+  const alvo = norm(titulo).replace(/[:.]+$/, '');
+  const re = new RegExp('^' + alvo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':?$');
+  const i = acharTitulo(blocos, re);
+  if (i < 0) return false;
+  const v = texto.replace(/\r/g, '').trim();
+  const corpo = corpoDaSecao(blocos, i);
+  const prox = blocos.slice(i + 1).find((b) => b.pai === blocos[i].pai);
+  if (!corpo.length && prox?.type === 'callout') return trocarCaixa(blocos, re, v);
+  return trocarSecao(id, blocos, re, v);
+}
