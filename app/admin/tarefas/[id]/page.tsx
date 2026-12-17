@@ -10,6 +10,7 @@ import { ChipData } from '@/app/_components/ChipData';
 import { Trilha, type ItemTrilha } from '../../_components/Trilha';
 import { TodasTarefasCard } from '@/app/post/[id]/PostSidebarLud';
 import { AcoesDaTarefa } from './AcoesDaTarefa';
+import { TrocarResponsavel } from '../../_ui/TrocarResponsavel';
 
 export const dynamic = 'force-dynamic';
 // Sem a reserva do cache (logo depois de concluir) a leitura do Notion pode passar de 15s.
@@ -98,16 +99,17 @@ export default async function TarefaPage({ params }: { params: { id: string } })
         </div>
         <div className="flex flex-col gap-1.5 rounded-[18px] bg-white p-[18px]">
           <span className="text-[12px] font-bold uppercase tracking-[0.05em] text-t2">Responsável</span>
-          {t.pessoa ? (
-            colaboradorId ? (
-              <Link href={`/admin/equipe/${colaboradorId}`} className="text-[20px] font-bold text-ink hover:underline">
-                {t.pessoa.nome}
-              </Link>
-            ) : (
+          <TrocarResponsavel tarefaId={t.id} nome={t.pessoa?.nome ?? null}>
+            {t.pessoa ? (
               <span className="text-[20px] font-bold text-ink">{t.pessoa.nome}</span>
-            )
-          ) : (
-            <span className="text-[20px] font-bold text-t3">ninguém</span>
+            ) : (
+              <span className="text-[20px] font-bold text-t3">ninguém · escolher</span>
+            )}
+          </TrocarResponsavel>
+          {t.pessoa && colaboradorId && (
+            <Link href={`/admin/equipe/${colaboradorId}`} className="text-[12px] text-t2 hover:underline">
+              ver página de {t.pessoa.nome.split(' ')[0]} →
+            </Link>
           )}
         </div>
         <div className="flex flex-col gap-1.5 rounded-[18px] bg-white p-[18px]">

@@ -7413,3 +7413,51 @@ export function notionCru() {
   return notion;
 }
 
+
+// ─── Responsável da tarefa ──────────────────────────────────────────────────
+
+export type Responsavel = { id: string; nome: string; email: string | null; equipe: boolean };
+
+/**
+ * Quem pode ser responsável por uma tarefa: a equipe (colaboradores) e as pessoas
+ * que já apareceram como responsáveis em tarefas (clientes inclusos).
+ */
+export async function listarResponsaveis(): Promise<Responsavel[]> {
+  const mapa = new Map<string, Responsavel>();
+  for (const c of await listColaboradores().catch(() => [] as ColaboradorResumo[])) {
+    if (c.pessoaUserId) mapa.set(c.pessoaUserId, { id: c.pessoaUserId, nome: c.nome, email: c.email, equipe: true });
+  }
+  const sb = await supabaseAdmin();
+  const desde = new Date(Date.now() - 120 * 86_400_000).toISOString();
+  const { data } = await sb
+    .from('notion_espelho')
+    .select('pagina')
+    .eq('base', 'tarefas')
+    .gte('atualizado_em', desde)
+    .not('pessoa_ids', 'is', null)
+    .limit(4000);
+  for (const r of data ?? []) {
+    for (const u of (r as any).pagina?.properties?.['Pessoa']?.people ?? []) {
+      if (u?.id && u.name && !mapa.has(u.id)) mapa.set(u.id, { id: u.id, nome: u.name, email: u.person?.email ?? null, equipe: false });
+    }
+  }
+  return [...mapa.values()].sort((a, b) => Number(b.equipe) - Number(a.equipe) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/** Troca o responsável (Pessoa) de uma tarefa. `pessoaId` null deixa sem responsável. */
+export async function atualizarResponsavelTarefa(tarefaId: string, pessoaId: string | null): Promise<{ nome: string | null }> {
+  const pessoa = pessoaId ? (await listarResponsaveis()).find((p) => p.id === pessoaId) ?? null : null;
+  if (pessoaId && !pessoa) throw new Error('pessoa não encontrada');
+  if (ehTarefaDoPortal(tarefaId)) {
+    await atualizarTarefaDoPortal(tarefaId, { responsavelEmail: pessoa?.email ?? null, responsavelNome: pessoa?.nome ?? null });
+  } else {
+    await comRetry(() =>
+      notion.pages.update({
+        page_id: tarefaId,
+        properties: { Pessoa: { people: pessoa ? [{ id: pessoa.id }] : [] } } as any,
+      }),
+    );
+  }
+  invalidarCachesAposMudanca();
+  return { nome: pessoa?.nome ?? null };
+}

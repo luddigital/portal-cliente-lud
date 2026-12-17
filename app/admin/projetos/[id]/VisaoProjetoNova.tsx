@@ -1,5 +1,6 @@
 'use client';
 
+import { TrocarResponsavel } from '../../_ui/TrocarResponsavel';
 import { useEstadoNaUrl } from '@/lib/estado-na-url';
 
 /**
@@ -236,7 +237,7 @@ export function VisaoProjetoNova({
             </button>
           )}
         </div>
-        {t.pessoa && <Avatar nome={t.pessoa} tam={22} />}
+        <TrocarResponsavel tarefaId={t.id} nome={t.pessoa ?? null}>{t.pessoa ? <Avatar nome={t.pessoa} tam={22} /> : undefined}</TrocarResponsavel>
         {feita ? (
           <span className="shrink-0 whitespace-nowrap text-[12px] text-[#636369]">✓ feita agora</span>
         ) : atr ? (

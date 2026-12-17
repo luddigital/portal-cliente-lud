@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, startTransition } from 'react';
 import Link from 'next/link';
+import { TrocarResponsavel } from '../_ui/TrocarResponsavel';
 import { useRouter } from 'next/navigation';
 import { rotas } from '@/lib/rotas';
 import { corDaEtapa } from '@/lib/corEtapa';
@@ -386,9 +387,11 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial, limpar
         // Resp.: quem está com o post agora (na travada, quem está segurando; com o cliente, o cliente).
         const nome = t.antes ? t.antes.pessoa : t.pessoa;
         const foto = t.antes ? t.antes.avatar : t.pessoaAvatar;
+        const avatar = nome ? <AvatarPadrao nome={nome} foto={foto ?? (t.doCliente ? t.projetoFoto : null)} titulo={`Com ${nome}`} /> : <span className="text-[#A1A1A8]">—</span>;
         return (
           <span className="flex justify-center">
-            {nome ? <AvatarPadrao nome={nome} foto={foto ?? (t.doCliente ? t.projetoFoto : null)} titulo={`Com ${nome}`} /> : <span className="text-[#A1A1A8]">—</span>}
+            {/* Responsável da própria tarefa: clicar troca. (Travada mostra quem segura a anterior: só leitura.) */}
+            {t.antes ? avatar : <TrocarResponsavel tarefaId={t.id} nome={t.pessoa}>{avatar}</TrocarResponsavel>}
           </span>
         );
       }

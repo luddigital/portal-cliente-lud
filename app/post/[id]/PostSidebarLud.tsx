@@ -1,5 +1,6 @@
 'use client';
 
+import { TrocarResponsavel } from '@/app/admin/_ui/TrocarResponsavel';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition, startTransition } from 'react';
 import { useRouter } from 'next/navigation';
@@ -623,11 +624,18 @@ export function TodasTarefasCard({
             </span>
           )}
         </button>
-        <Responsavel
-          nome={t.pessoaNome}
-          url={t.pessoaAvatar}
-          colaboradorId={t.pessoaId ? colaboradores[t.pessoaId] ?? null : null}
-        />
+        {linkAdmin ? (
+          <TrocarResponsavel tarefaId={t.tarefaId} nome={t.pessoaNome} className="w-[96px] shrink-0">
+            <Avatar nome={t.pessoaNome} url={t.pessoaAvatar} />
+            <span className="truncate text-[11.5px] text-t2">{t.pessoaNome ? t.pessoaNome.split(' ')[0] : '—'}</span>
+          </TrocarResponsavel>
+        ) : (
+          <Responsavel
+            nome={t.pessoaNome}
+            url={t.pessoaAvatar}
+            colaboradorId={t.pessoaId ? colaboradores[t.pessoaId] ?? null : null}
+          />
+        )}
         <TagTipo doCliente={ehTarefaDoCliente(t.titulo)} />
         <Link
           href={linkAdmin ? `/admin/tarefas/${t.tarefaId}` : `/tarefa/${t.tarefaId}`}

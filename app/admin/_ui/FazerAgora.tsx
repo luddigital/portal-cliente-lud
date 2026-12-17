@@ -1,5 +1,6 @@
 'use client';
 
+import { TrocarResponsavel } from './TrocarResponsavel';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, startTransition } from 'react';
@@ -80,8 +81,8 @@ export function FazerAgora({ itens, hoje, pessoas }: { itens: ItemFazerAgora[]; 
                       </Link>
                     </td>
                     <td className="w-[52px] px-2 py-2.5">{t.projeto && <AvatarProjeto handle={t.projeto} />}</td>
-                    <td className="w-[110px] truncate px-2 py-2.5 text-[12px] text-[#636369]" title={t.pessoa}>
-                      {t.pessoa.split(' ')[0]}
+                    <td className="w-[110px] px-2 py-2.5">
+                      <TrocarResponsavel tarefaId={t.id} nome={t.pessoa} />
                     </td>
                     <td className="w-[120px] px-3 py-2.5 text-right">
                       <button type="button" onClick={() => concluir(t.id)} className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#2E7D4F] bg-[#2E7D4F] px-3 py-[3px] text-[11.5px] font-bold text-white hover:bg-[#256A42]">

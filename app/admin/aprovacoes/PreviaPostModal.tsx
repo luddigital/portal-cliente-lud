@@ -7,6 +7,7 @@ import { ComentariosLud } from '@/app/post/[id]/ComentariosLud';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { diffPalavras } from '@/lib/diffPalavras';
+import { TrocarResponsavel } from '@/app/admin/_ui/TrocarResponsavel';
 import { useRouter } from 'next/navigation';
 import { compararNoFluxo } from '@/lib/etapas-projeto';
 import type { TarefaDoPost } from '@/lib/notion';
@@ -931,7 +932,9 @@ function TarefasResumo({ tarefas: iniciais }: { tarefas: Tarefa[] }) {
                   </button>
                 ) : (
                   <>
-                    {t.pessoa && <span className="shrink-0 text-[11px] text-t3">{t.pessoa.split(' ')[0]}</span>}
+                    <TrocarResponsavel tarefaId={t.tarefaId} nome={t.pessoa ?? null} className="shrink-0">
+                      {t.pessoa ? <span className="shrink-0 text-[11px] text-t3">{t.pessoa.split(' ')[0]}</span> : undefined}
+                    </TrocarResponsavel>
                     <span
                       className={`shrink-0 font-mono text-[10.5px] ${
                         p.atrasada ? 'font-semibold text-[var(--prazo-atrasado)]' : 'text-t2'
@@ -1580,13 +1583,15 @@ export function PreviaPostModal({
                             </span>
                           )}
                           {agora && (
-                            <span className={quadro} title={agora.pessoa ? `Com ${agora.pessoa}` : 'Sem responsável'}>
+                            <TrocarResponsavel tarefaId={agora.tarefaId} nome={agora.pessoa ?? null}>
+                            <span className={quadro} title={agora.pessoa ? `Com ${agora.pessoa} · clique pra trocar` : 'Escolher responsável'}>
                               <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-[#E2DDFA] text-[13px] font-extrabold text-[#3D3478]">{(agora.pessoa ?? '?').trim().charAt(0).toUpperCase()}</span>
                               <span className="flex flex-col">
                                 <b className="text-[13px] text-[#111113]">{agora.pessoa ? agora.pessoa.split(' ')[0] : 'Ninguém'}</b>
                                 <span className="text-[11px] text-[#8A8A90]">com quem</span>
                               </span>
                             </span>
+                            </TrocarResponsavel>
                           )}
                           {agora && (
                             <PrazoDaEtapa key={agora.tarefaId} tarefaId={agora.tarefaId} prazo={agora.prazo} hoje={hoje} onMudou={mudarPrazoLocal} />
