@@ -55,7 +55,7 @@ const GRUPOS: Grupo[] = [
     icon: 'chat',
     itens: [
       // Por enquanto só o resumo (Régua, Avisos e Notificações saíram do menu; as páginas continuam no endereço).
-      { label: 'Resumo do dia', href: '/admin/aprovacoes/resumo', icon: 'sino' },
+      { label: 'Comunicados', href: '/admin/aprovacoes/resumo', icon: 'sino' },
     ],
   },
   {

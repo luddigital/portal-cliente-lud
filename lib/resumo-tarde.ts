@@ -1,15 +1,14 @@
 /**
- * Resumo do fim da tarde (16h): uma mensagem por cliente, no GRUPO, com o que ainda está com ele.
+ * Comunicado do que está em aberto: uma mensagem por cliente, no GRUPO, com tudo que ele
+ * precisa resolver no portal (aprovar pauta e post, mandar materiais e informações…).
  *
- * Quando sai (pra não virar excesso de aviso):
- *  - SEXTA: tudo que está com o cliente, pra ele resolver no fim de semana;
- *  - SEGUNDA: o que continua com ele, avisando que hoje é o último dia;
- *  - TERÇA A QUINTA: só o pontual: post com prazo hoje/amanhã ou que vai ao ar em até 3 dias,
- *    e só se não teve mensagem sobre ele nos últimos 2 dias.
+ * Quando sai: segunda, quarta e sexta às 10h (São Paulo), automático. Antes disso a Luiza
+ * revisa em Comunicação › Comunicados: tira post, edita o texto, pula o cliente ou manda na hora.
  *
- *  - entra só post que o cliente já recebeu nessa rodada (houve mensagem depois da última mudança);
- *  - sai o post que já teve mensagem do portal hoje (reaprovação automática, lembrete…);
- *  - sai o post que a Luiza tirou do resumo na revisão da manhã;
+ *  - Aprovação de post só entra depois que o cliente recebeu o post (mensagem depois da última mudança);
+ *    materiais, informações e pauta entram sempre que estiverem com ele;
+ *  - atrasado entra sempre e aparece primeiro;
+ *  - sai o post que já teve mensagem do portal hoje e o que a Luiza tirou na revisão;
  *  - marca "ainda não abriu" quando o cliente não viu a versão atual.
  */
 import { env } from '@/lib/env';
@@ -31,15 +30,66 @@ export type PostDoResumo = {
   fora: boolean;
   motivoFora?: string;
 };
-export type ModoResumo = 'sexta' | 'segunda' | 'pontual' | 'nenhum';
-/** Qual resumo sai hoje (dia da semana em São Paulo). */
-export function modoDoResumo(hoje = hojeEmSaoPaulo()): ModoResumo {
-  const d = new Date(`${hoje}T12:00:00Z`).getUTCDay();
-  return d === 5 ? 'sexta' : d === 1 ? 'segunda' : d >= 2 && d <= 4 ? 'pontual' : 'nenhum';
+export type ModoResumo = 'segunda' | 'quarta' | 'sexta' | 'nenhum';
+/** Dias de envio: segunda, quarta e sexta. */
+export function modoDoResumo(dia = hojeEmSaoPaulo()): ModoResumo {
+  const d = new Date(`${dia}T12:00:00Z`).getUTCDay();
+  return d === 1 ? 'segunda' : d === 3 ? 'quarta' : d === 5 ? 'sexta' : 'nenhum';
 }
 const somaDias = (dia: string, n: number) => new Date(Date.parse(`${dia}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Dia do próximo comunicado: hoje se hoje é dia de envio e ainda não passou das 10h; senão o próximo seg/qua/sex. */
+export function diaDoProximoEnvio(agora = new Date()): string {
+  const hoje = hojeEmSaoPaulo();
+  const hora = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(agora));
+  if (modoDoResumo(hoje) !== 'nenhum' && hora < 10) return hoje;
+  for (let n = 1; n <= 7; n++) if (modoDoResumo(somaDias(hoje, n)) !== 'nenhum') return somaDias(hoje, n);
+  return hoje;
+}
+export const rotuloDoDia = (d: string) => diaCurto(d);
 
-export type ResumoDoCliente = { projetoId: string; projetoNome: string; grupoId: string | null; grupoNome: string | null; posts: PostDoResumo[]; mensagem: string };
+// Texto editado e clientes pulados no comunicado de um dia (mensagens_padrao, sem tabela nova).
+const chaveTexto = (dia: string, projetoId: string) => `resumo_texto:${dia}:${sem(projetoId)}`;
+const chavePular = (dia: string) => `resumo_pular:${dia}`;
+async function lerChave(chave: string): Promise<string | null> {
+  const sb = await supabaseAdmin();
+  const { data } = await sb.from('mensagens_padrao').select('texto').eq('chave', chave).maybeSingle();
+  return ((data as any)?.texto as string | undefined) ?? null;
+}
+async function gravarChave(chave: string, texto: string | null): Promise<void> {
+  const sb = await supabaseAdmin();
+  const { error } = texto === null ? await sb.from('mensagens_padrao').delete().eq('chave', chave) : await sb.from('mensagens_padrao').upsert({ chave, texto });
+  if (error) throw new Error(error.message);
+}
+export async function salvarTextoDoComunicado(projetoId: string, texto: string | null, dia = diaDoProximoEnvio()): Promise<void> {
+  await gravarChave(chaveTexto(dia, projetoId), texto && texto.trim() ? texto : null);
+}
+export async function lerPulados(dia = diaDoProximoEnvio()): Promise<Set<string>> {
+  try {
+    return new Set((JSON.parse((await lerChave(chavePular(dia))) ?? '[]') as string[]).map(sem));
+  } catch {
+    return new Set();
+  }
+}
+export async function pularCliente(projetoId: string, pular: boolean, dia = diaDoProximoEnvio()): Promise<void> {
+  const atual = await lerPulados(dia);
+  if (pular) atual.add(sem(projetoId));
+  else atual.delete(sem(projetoId));
+  await gravarChave(chavePular(dia), JSON.stringify([...atual]));
+}
+
+export type ResumoDoCliente = {
+  projetoId: string;
+  projetoNome: string;
+  grupoId: string | null;
+  grupoNome: string | null;
+  posts: PostDoResumo[];
+  /** Mensagem que vai (a editada, se a Luiza editou). */
+  mensagem: string;
+  /** Mensagem montada automaticamente (pra voltar ao padrão). */
+  mensagemPadrao: string;
+  editada: boolean;
+  pulado: boolean;
+};
 
 const sem = (id: string) => id.replace(/-/g, '');
 const diaSp = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
@@ -77,7 +127,7 @@ const ORDEM_GRUPOS = ['Pra aprovar', 'Materiais pra enviar', 'Informações pra 
 
 function montarMensagem(apelido: string, posts: PostDoResumo[], _textos: Record<string, string>, hoje: string, modo: ModoResumo = 'sexta'): string {
   const linha = (p: PostDoResumo) => {
-    const prazo = !p.prazo ? '' : p.prazo.slice(0, 10) < hoje ? `prazo era ${diaCurto(p.prazo.slice(0, 10))}` : p.prazo.slice(0, 10) === hoje ? 'prazo termina hoje' : `prazo até ${diaCurto(p.prazo.slice(0, 10))}`;
+    const prazo = !p.prazo ? '' : p.prazo.slice(0, 10) < hoje ? `⚠️ atrasado desde ${diaCurto(p.prazo.slice(0, 10))}` : p.prazo.slice(0, 10) === hoje ? 'prazo termina hoje' : `prazo até ${diaCurto(p.prazo.slice(0, 10))}`;
     const info = [prazo, p.abriu ? '' : 'você ainda não abriu'].filter(Boolean).join(' · ');
     return [`▸ ${p.titulo}`, info, `${env.app.url}/post/${p.postId}?tarefa=${p.tarefaId}`].filter(Boolean).join('\n');
   };
@@ -88,18 +138,18 @@ function montarMensagem(apelido: string, posts: PostDoResumo[], _textos: Record<
   // Copy da Luiza: resumo + empurrãozinho pro portal (educar o cliente a usar o portal).
   return [
     modo === 'segunda'
-      ? `Oi, ${apelido}! Hoje é o último dia pra resolver o que está abaixo e a gente manter as datas de postagem.`
-      : modo === 'pontual'
-        ? `Oi, ${apelido}! Passando só porque esses posts estão perto do prazo.`
-        : `Oi, ${apelido}! Antes do fim de semana, um resumo do que ainda está com você. Se der, aproveita o fim de semana pra resolver.`,
+      ? `Bom dia, ${apelido}! Começando a semana com o que está com você no portal pra gente manter as datas de postagem:`
+      : modo === 'quarta'
+        ? `Oi, ${apelido}! Passando pra lembrar o que ainda está com você no portal:`
+        : `Oi, ${apelido}! Antes do fim de semana, um resumo do que ainda está com você no portal:`,
     ...blocos,
     `Os links de cada post estão aqui, mas você pode conferir tudo o que está aberto no portal:\n${env.app.url}`,
   ].join('\n\n');
 }
 
-export async function planejarResumo(): Promise<ResumoDoCliente[]> {
+export async function planejarResumo(dia = diaDoProximoEnvio()): Promise<ResumoDoCliente[]> {
   const hoje = hojeEmSaoPaulo();
-  const modo = modoDoResumo(hoje);
+  const modo = modoDoResumo(dia);
   const tarefas = await listarTarefasAbertasDeTodos();
   const porPost = new Map<string, (typeof tarefas)[number]>();
   for (const t of tarefas) {
@@ -111,7 +161,7 @@ export async function planejarResumo(): Promise<ResumoDoCliente[]> {
     lerEnviosRecentesDosPosts(ids, 30),
     lerVisualizacoesDetalhe(ids).catch(() => ({}) as Record<string, string[]>),
     ultimaConclusaoPorPost(10).catch(() => ({}) as Record<string, string>),
-    lerForaDoResumo(hoje).catch(() => new Set<string>()),
+    lerForaDoResumo(dia).catch(() => new Set<string>()),
     listAllProjetos().catch(() => []),
     lerMensagensEditadas().catch(() => ({}) as Record<string, string>),
   ]);
@@ -122,7 +172,8 @@ export async function planejarResumo(): Promise<ResumoDoCliente[]> {
     const inicio = mudouEm[sem(postId)] ?? null;
     const daRodada = (q: string) => !inicio || Date.parse(q) >= Date.parse(inicio);
     const msgs = (envios[postId] ?? []).filter((m) => daRodada(m.enviadoEm));
-    if (!msgs.length) continue; // cliente ainda não recebeu essa versão: não cobra
+    // Aprovação de post só depois que o cliente recebeu essa versão; o resto (pauta, materiais, informações) sempre.
+    if (!msgs.length && /aprova[çc][ãa]o\s*\|\s*(post|arte)/i.test(t.titulo)) continue;
     const p: PostDoResumo = {
       postId,
       tarefaId: t.id,
@@ -133,17 +184,12 @@ export async function planejarResumo(): Promise<ResumoDoCliente[]> {
       abriu: !/aprova/i.test(t.titulo) || (vistas[postId] ?? []).some(daRodada),
       fora: false,
     };
-    const prazoDia = p.prazo?.slice(0, 10) ?? null;
-    const postDia = ((t as any).postData ?? null)?.slice(0, 10) ?? null;
-    const urgente = (!!prazoDia && prazoDia >= hoje && prazoDia <= somaDias(hoje, 1)) || (!!postDia && postDia >= hoje && postDia <= somaDias(hoje, 3));
-    if (modo === 'nenhum') Object.assign(p, { fora: true, motivoFora: 'fim de semana' });
-    else if (msgs.some((m) => diaSp(m.enviadoEm) === hoje)) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem hoje' });
+    if (dia === hoje && msgs.some((m) => diaSp(m.enviadoEm) === hoje)) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem hoje' });
     else if (fora.has(sem(postId))) Object.assign(p, { fora: true, motivoFora: 'você tirou do resumo de hoje' });
-    else if (modo === 'pontual' && !urgente) Object.assign(p, { fora: true, motivoFora: 'sem urgência: vai na sexta' });
-    else if (modo === 'pontual' && msgs.some((m) => diaSp(m.enviadoEm) >= somaDias(hoje, -2))) Object.assign(p, { fora: true, motivoFora: 'já teve mensagem nos últimos 2 dias' });
     porProjeto.set(t.projetoId!, [...(porProjeto.get(t.projetoId!) ?? []), p]);
   }
 
+  const pulados = await lerPulados(dia).catch(() => new Set<string>());
   const out: ResumoDoCliente[] = [];
   for (const [projetoId, posts] of porProjeto) {
     posts.sort((a, b) => (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999'));
@@ -151,22 +197,34 @@ export async function planejarResumo(): Promise<ResumoDoCliente[]> {
     const grupo = grupos[0] ?? null;
     const nome = nomeCurtoDoProjeto(nomeProjeto.get(sem(projetoId)) ?? 'Projeto');
     const vao = posts.filter((p) => !p.fora);
+    // Atrasados primeiro (já ordenado por prazo).
+    const padrao = vao.length ? montarMensagem(grupo?.apelido?.trim() || nome, vao, textos, hoje, modo) : '';
+    const editado = await lerChave(chaveTexto(dia, projetoId)).catch(() => null);
     out.push({
       projetoId,
       projetoNome: nome,
       grupoId: grupo?.id ?? null,
       grupoNome: grupo?.nome ?? null,
       posts,
-      mensagem: vao.length ? montarMensagem(grupo?.apelido?.trim() || nome, vao, textos, hoje, modo) : '',
+      mensagem: editado ?? padrao,
+      mensagemPadrao: padrao,
+      editada: !!editado,
+      pulado: pulados.has(sem(projetoId)),
     });
   }
   return out.sort((a, b) => a.projetoNome.localeCompare(b.projetoNome, 'pt-BR'));
 }
 
-export async function enviarResumos(): Promise<{ enviados: string[]; erros: string[] }> {
+export async function enviarResumos(soProjetoId?: string): Promise<{ enviados: string[]; erros: string[] }> {
   const r = { enviados: [] as string[], erros: [] as string[] };
   if (!zapiConfigured()) return { ...r, erros: ['WhatsApp (Z-API) não configurado'] };
-  for (const c of await planejarResumo()) {
+  const hoje = hojeEmSaoPaulo();
+  // Automático só em dia de envio; "mandar agora" (soProjetoId) usa o comunicado montado pra hoje.
+  if (!soProjetoId && modoDoResumo(hoje) === 'nenhum') return r;
+  const dia = soProjetoId ? diaDoProximoEnvio() : hoje;
+  for (const c of await planejarResumo(dia)) {
+    if (soProjetoId && sem(c.projetoId) !== sem(soProjetoId)) continue;
+    if (!soProjetoId && c.pulado) continue;
     const vao = c.posts.filter((p) => !p.fora);
     if (!vao.length || !c.mensagem) continue;
     if (!c.grupoId) {
