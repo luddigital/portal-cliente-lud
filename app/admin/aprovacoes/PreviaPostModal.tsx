@@ -1512,8 +1512,9 @@ export function PreviaPostModal({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabeçalho */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#E9E9EB] px-6 py-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9E9EB] px-4 py-4 sm:flex-nowrap sm:px-6">
+          {/* Celular: título na linha de cima, botões embaixo (senão o título some). */}
+          <div className="flex w-full min-w-0 items-center gap-3 sm:w-auto sm:flex-1">
             <span
               className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-[12px] bg-[#F4F4F5] text-[22px] sm:flex"
               title={preview?.formato || 'Formato'}
@@ -1529,12 +1530,12 @@ export function PreviaPostModal({
                 </div>
               )}
               {/* Título com a etapa do lado */}
-              <div className="mt-0.5 flex min-w-0 items-center gap-3">
+              <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-nowrap">
                 {preview && preview.demanda !== undefined ? (
                   <TituloEditavel
                     postId={postId}
                     titulo={preview.titulo}
-                    className={`truncate font-extrabold tracking-[-0.01em] text-[#111113] ${pagina ? 'text-[24px]' : 'text-[19px]'}`}
+                    className={`line-clamp-2 font-extrabold tracking-[-0.01em] text-[#111113] sm:truncate ${pagina ? 'text-[24px]' : 'text-[19px]'}`}
                     aoSalvar={(t) => {
                       houveMutacao.current = true;
                       setPreview((p) => (p ? { ...p, titulo: t } : p));
@@ -1542,7 +1543,7 @@ export function PreviaPostModal({
                     }}
                   />
                 ) : (
-                  <div className={`truncate font-extrabold tracking-[-0.01em] text-[#111113] ${pagina ? 'text-[24px]' : 'text-[19px]'}`}>{preview?.titulo ?? 'Carregando…'}</div>
+                  <div className={`line-clamp-2 font-extrabold tracking-[-0.01em] text-[#111113] sm:truncate ${pagina ? 'text-[24px]' : 'text-[19px]'}`}>{preview?.titulo ?? 'Carregando…'}</div>
                 )}
                 {preview &&
                   (() => {
