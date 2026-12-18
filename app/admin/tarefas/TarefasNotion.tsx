@@ -512,7 +512,39 @@ export function TarefasNotion({ tarefas: doServidor, hoje, pessoaInicial, limpar
                 <b className="text-[14.5px]">{nome}</b>
                 <span className="text-[12.5px] text-[#8A8A90]">{ls.filter((t) => !feita(t)).length}</span>
               </summary>
-              <div className="overflow-x-auto rounded-[12px] border border-[#EDEDEF] bg-white">
+              {/* Celular: cada tarefa vira um cartão (a tabela de 960px não cabe). */}
+              <div className="flex flex-col divide-y divide-[#F2F2F4] rounded-[12px] border border-[#EDEDEF] bg-white md:hidden">
+                {ls.filter((t) => !feita(t)).map((t) => (
+                  <div key={t.id} className={`flex gap-3 px-3 py-3 ${t.antes ? 'bg-[#FCFCFC]' : ''}`}>
+                    {t.antes ? (
+                      <span className="mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-dashed border-[#D6D6D9] text-[9px]" aria-hidden="true">
+                        🔒
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => concluir(t)}
+                        aria-label={`Concluir ${t.titulo}`}
+                        className="mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px] border-[#B9B9BE] text-[11px] font-extrabold text-transparent active:border-[#2E5520] active:text-[#2E5520]"
+                      >
+                        ✓
+                      </button>
+                    )}
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      <div className="min-w-0 text-[13.5px]">{celula('tarefa', t)}</div>
+                      {colunas.includes('post') && <div className="min-w-0 text-[12.5px] text-[#636369]">{celula('post', t)}</div>}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {colunas.includes('data') && celula('data', t)}
+                        {colunas.includes('status') && celula('status', t)}
+                        {colunas.includes('projeto') && celula('projeto', t)}
+                        {colunas.includes('pessoa') && celula('pessoa', t)}
+                        <span className="ml-auto">{celula('acao', t)}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto rounded-[12px] border border-[#EDEDEF] bg-white md:block">
                 <table className="w-full min-w-[960px] table-fixed border-collapse">
                   <thead>
                     <tr className="border-b border-[#EDEDEF]">

@@ -19,7 +19,7 @@ export function AvisoNotionDesligado() {
   if (msg) return <div className="border-b border-[#CFE6D6] bg-[#EEF7F1] px-4 py-2 text-center text-[13px] text-[#1E5B35]">{msg}</div>;
   if (!estado?.desligado) return null;
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-[#E9E9EB] bg-[#F4F4F5] px-4 py-2 text-[13px] text-[#46464B]">
+    <div className="hidden flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-[#E9E9EB] bg-[#F4F4F5] px-4 py-2 text-[13px] text-[#46464B] md:flex">
       <b className="text-[#111113]">Notion desligado</b>
       <span>o portal é o original · {estado.mexidasNoPortal} {estado.mexidasNoPortal === 1 ? 'página mexida' : 'páginas mexidas'} só aqui</span>
       {!confirmar ? (

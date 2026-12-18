@@ -55,7 +55,7 @@ export default async function AdminPage({ searchParams }: { searchParams: { sema
   const esqueleto = (h: number) => <div className="animate-pulse rounded-[16px] bg-[#F0F0F1]" style={{ height: h }} />;
   return (
     <Pagina>
-      <Cabecalho eyebrow={dataPorExtenso(hoje)} titulo={`${saudacao}, Luiza`} acoes={<BotaoAtualizar variante="compacto" />} />
+      <Cabecalho eyebrow={dataPorExtenso(hoje)} titulo={`${saudacao}, Luiza`} acoes={<span className="hidden md:inline-flex"><BotaoAtualizar variante="compacto" /></span>} />
       <Suspense fallback={<div className="grid gap-3.5 md:grid-cols-3">{esqueleto(92)}{esqueleto(92)}{esqueleto(92)}</div>}>
         <TopoComQuem />
       </Suspense>

@@ -47,11 +47,14 @@ export function ProjetoCover({
   }
 
   const capa = coverUrl ?? capaNotion;
+  // Link de capa vencido (o do Notion expira): mostra a cor de fundo em vez da imagem quebrada.
+  const [quebrou, setQuebrou] = useState(false);
   return (
     <div className="relative w-full">
-      {capa ? (
+      {capa && !quebrou ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          onError={() => setQuebrou(true)}
           src={capa}
           alt={`Capa de ${nomeProjeto}`}
           className="h-[170px] w-full rounded-t-[22px] object-cover sm:h-[200px]"

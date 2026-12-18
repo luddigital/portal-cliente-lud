@@ -256,7 +256,30 @@ export function CalendarioProjetoNovo({
         )}
 
         {visao === 'mes' && (
-          <div className="overflow-x-auto min-h-fit">
+          // Celular: agenda do mês (só os dias com post e hoje), a grade de 7 colunas não cabe.
+          <div className="flex flex-col gap-2 md:hidden">
+            {Array.from({ length: new Date(Date.UTC(atual.ano, atual.mes, 0)).getUTCDate() }, (_, i) => `${chaveMes(atual.ano, atual.mes)}-${String(i + 1).padStart(2, '0')}`)
+              .filter((d) => doDia(d).length || d === hojeIso)
+              .map((d) => {
+                const ehHoje = d === hojeIso;
+                return (
+                  <div key={d} className={`flex gap-2.5 rounded-[12px] border p-2 ${ehHoje ? 'border-2 border-[#111113] bg-white' : 'border-[#E9E9EB] bg-[#FAFAFA]'}`}>
+                    <div className="flex w-[44px] shrink-0 flex-col items-center pt-1">
+                      <b className="text-[17px] leading-none">{Number(d.slice(8))}</b>
+                      <span className="mt-0.5 text-[10.5px] font-extrabold uppercase text-[#636369]">{ehHoje ? 'hoje' : DIAS[dow(d)]}</span>
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      {doDia(d).map((p) => chip(p))}
+                      {!doDia(d).length && <span className="py-1.5 text-[12px] text-[#8A8A90]">sem post</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            {!doMes.length && <Vazio>Nenhum post nesse mês.</Vazio>}
+          </div>
+        )}
+        {visao === 'mes' && (
+          <div className="hidden min-h-fit overflow-x-auto md:block">
             <div className="grid min-w-[760px] grid-cols-7 gap-1.5">
               {DIAS.map((d) => (
                 <span key={d} className="px-1 text-[11px] font-extrabold uppercase tracking-[0.06em] text-[#636369]">{d}</span>
@@ -317,7 +340,7 @@ export function CalendarioProjetoNovo({
             {t}
           </span>
         ))}
-        <span className="ml-auto text-[#8A8A90]">Arraste o card pra mudar o dia.</span>
+        <span className="ml-auto hidden text-[#8A8A90] md:inline">Arraste o card pra mudar o dia.</span>
       </div>
       {erroMover && <p className="text-[12.5px] font-semibold text-[#B42318]">{erroMover}</p>}
       {previa && <PreviaPostModal postId={previa} fechar={() => setPrevia(null)} />}
