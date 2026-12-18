@@ -8,7 +8,7 @@ import { getColaboradorById } from '@/lib/notion';
  * Casca da área da equipe (designers): menu do lado, no mesmo layout do admin.
  * Arte: Minhas artes, Alterações, Em aprovação, Entregues. Clientes: Briefing e identidade.
  */
-export type AbaEquipe = 'artes' | 'alteracoes' | 'aprovacao' | 'entregues' | 'clientes' | 'me';
+export type AbaEquipe = 'artes' | 'alteracoes' | 'aprovacao' | 'entregues' | 'calendario' | 'clientes' | 'me';
 
 const iniciais = (nome: string) =>
   nome
@@ -82,6 +82,10 @@ export async function CascaEquipe({ aba, contas, como, children }: { aba: AbaEqu
         </div>
         <div className="flex flex-col gap-0.5 rounded-[14px] border border-[#EFEFF1] bg-white p-1">
           <span className="px-2 py-1.5 text-[11px] font-extrabold tracking-[0.08em] text-[#636369]">CLIENTES</span>
+          <Item href="/equipe/calendario" ativo={aba === 'calendario'} rotulo="Calendário de postagem">
+            <rect x="3" y="4" width="18" height="17" rx="3" />
+            <path d="M3 9h18M8 2v4M16 2v4" />
+          </Item>
           <Item href="/equipe/clientes" ativo={aba === 'clientes'} rotulo="Briefing e identidade">
             <circle cx="12" cy="12" r="9" />
             <circle cx="9" cy="9" r="1.2" />
